@@ -205,7 +205,6 @@ int OnInit()
  g_px=InpPanelX; g_py=InpPanelY;
  if(InpShowToolbar)CreateToolbar();
  ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,true);
- ChartSetInteger(0,CHART_EVENT_KEYDOWN,true);
  return INIT_SUCCEEDED;
 }
 void OnDeinit(const int reason)
