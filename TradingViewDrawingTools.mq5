@@ -53,8 +53,8 @@ input int InpHigherWidth=2;
 
 string PREFIX="TVHLINE_", PANEL="TVHLINE_PANEL", HEADER="TVHLINE_HEADER";
 string BUTTON="TVHLINE_BUTTON", STATUS="TVHLINE_STATUS";
-bool g_active=false, g_panel_drag=false;
-int g_dx=0,g_dy=0,g_px=12,g_py=35,g_seq=0;
+bool g_active=false, g_panel_place_mode=false;
+int g_px=12,g_py=35,g_seq=0;
 
 string TFName(ENUM_TIMEFRAMES tf)
 {
@@ -122,7 +122,7 @@ void CreateToolbar()
  ObjectSetInteger(0,HEADER,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,HEADER,OBJPROP_YDISTANCE,g_py+6);
  ObjectSetString(0,HEADER,OBJPROP_TEXT,"DRAWING TOOLS - drag here");
  ObjectSetInteger(0,HEADER,OBJPROP_COLOR,InpPanelAccent); ObjectSetInteger(0,HEADER,OBJPROP_FONTSIZE,8);
- ObjectSetInteger(0,HEADER,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,HEADER,OBJPROP_HIDDEN,true);
+ ObjectSetInteger(0,HEADER,OBJPROP_SELECTABLE,true); ObjectSetInteger(0,HEADER,OBJPROP_SELECTED,false); ObjectSetInteger(0,HEADER,OBJPROP_HIDDEN,true);
  ObjectCreate(0,BUTTON,OBJ_BUTTON,0,0,0);
  ObjectSetInteger(0,BUTTON,OBJPROP_CORNER,CORNER_LEFT_UPPER);
  ObjectSetInteger(0,BUTTON,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,BUTTON,OBJPROP_YDISTANCE,g_py+27);
@@ -214,17 +214,25 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
  const long &tick_volume[],const long &volume[],const int &spread[]) { return rates_total; }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
+ if(id==CHARTEVENT_OBJECT_CLICK && sp==HEADER) {
+  g_panel_place_mode=true;
+  g_active=false;
+  RefreshButton();
+  Status("Panel move: click the new location");
+  ObjectSetInteger(0,HEADER,OBJPROP_SELECTED,false);
+  ChartRedraw(0);
+  return;
+ }
  if(id==CHARTEVENT_OBJECT_CLICK && sp==BUTTON) {
   g_active=!g_active; RefreshButton(); Status(g_active?"Active: click a price level":"Tool disabled");
   ObjectSetInteger(0,BUTTON,OBJPROP_STATE,false); ChartRedraw(0); return;
  }
- if(id==CHARTEVENT_MOUSE_MOVE && InpShowToolbar) {
-  int x=(int)lp,y=(int)dp,state=(int)StringToInteger(sp);
-  bool down=((state&1)==1), header=(x>=g_px && x<=g_px+190 && y>=g_py && y<=g_py+23);
-  if(down && (g_panel_drag || header)) {
-   if(!g_panel_drag) { g_panel_drag=true; g_dx=x-g_px; g_dy=y-g_py; }
-   MoveToolbar(x-g_dx,y-g_dy);
-  } else g_panel_drag=false;
+ if(id==CHARTEVENT_CLICK && g_panel_place_mode) {
+  int x=(int)lp,y=(int)dp;
+  MoveToolbar(x,y);
+  g_panel_place_mode=false;
+  Status("Panel moved");
+  ChartRedraw(0);
   return;
  }
  if(id==CHARTEVENT_CLICK && g_active) {
@@ -232,6 +240,13 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
   if(InpShowToolbar && x>=g_px && x<=g_px+190 && y>=g_py && y<=g_py+86)return;
   datetime t; double p; int sub=0;
   if(ChartXYToTimePrice(0,x,y,sub,t,p))DrawHorizontal(t,p);
+  return;
+ }
+ if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,PREFIX)==0 &&
+    StringFind(sp,"_TXT")<0) {
+  // Remove the paired timeframe label when its horizontal line is deleted.
+  ObjectDelete(0,sp+"_TXT");
+  ChartRedraw(0);
   return;
  }
  if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
