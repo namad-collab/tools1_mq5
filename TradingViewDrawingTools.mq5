@@ -19,35 +19,35 @@ input string InpLabelFont="Arial";
 input int InpLabelOffsetPoints=80;
 
 input group "M1"
-input int InpM1Bars=20;
+input int InpM1Bars=40;
 input color InpM1Color=clrGold;
 input int InpM1Width=2;
 input group "M5"
-input int InpM5Bars=20;
+input int InpM5Bars=40;
 input color InpM5Color=clrDeepSkyBlue;
 input int InpM5Width=2;
 input group "M15"
-input int InpM15Bars=25;
+input int InpM15Bars=50;
 input color InpM15Color=clrLimeGreen;
 input int InpM15Width=2;
 input group "M30"
-input int InpM30Bars=30;
+input int InpM30Bars=60;
 input color InpM30Color=clrOrange;
 input int InpM30Width=2;
 input group "H1"
-input int InpH1Bars=40;
+input int InpH1Bars=80;
 input color InpH1Color=clrMagenta;
 input int InpH1Width=2;
 input group "H4"
-input int InpH4Bars=50;
+input int InpH4Bars=100;
 input color InpH4Color=clrTomato;
 input int InpH4Width=2;
 input group "D1"
-input int InpD1Bars=60;
+input int InpD1Bars=120;
 input color InpD1Color=clrAqua;
 input int InpD1Width=2;
 input group "W1 / MN1 / Other"
-input int InpHigherBars=60;
+input int InpHigherBars=120;
 input color InpHigherColor=clrWhite;
 input int InpHigherWidth=2;
 
@@ -216,6 +216,14 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
  const long &tick_volume[],const long &volume[],const int &spread[]) { return rates_total; }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
+ // R key toggles the one-shot horizontal-line drawing tool.
+ if(id==CHARTEVENT_KEYDOWN && !g_panel_place_mode && (lp==82 || lp==114)) {
+  g_active=!g_active;
+  RefreshButton();
+  Status(g_active?"Active (R): click a price level":"Tool disabled (R)");
+  ChartRedraw(0);
+  return;
+ }
  // Detect a click on the header using chart coordinates. The header itself
  // is non-selectable, so MT5 cannot nudge it during native object selection.
  if(id==CHARTEVENT_CLICK && !g_panel_place_mode && InpShowToolbar) {
