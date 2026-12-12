@@ -52,7 +52,7 @@ input color InpHigherColor=clrWhite;
 input int InpHigherWidth=2;
 
 string PREFIX="TVHLINE_", PANEL="TVHLINE_PANEL", HEADER="TVHLINE_HEADER";
-string BUTTON="TVHLINE_BUTTON", STATUS="TVHLINE_STATUS";
+string BUTTON="TVHLINE_BUTTON", BUTTON_TEXT="TVHLINE_BUTTON_TEXT", STATUS="TVHLINE_STATUS";
 bool g_active=false, g_panel_place_mode=false;
 int g_px=12,g_py=35,g_seq=0;
 int g_grab_dx=0,g_grab_dy=0;
@@ -104,9 +104,10 @@ int TFWidth(ENUM_TIMEFRAMES tf)
 void Status(string s) { if(ObjectFind(0,STATUS)>=0) ObjectSetString(0,STATUS,OBJPROP_TEXT,s); }
 void RefreshButton()
 {
- if(ObjectFind(0,BUTTON)<0)return;
- ObjectSetInteger(0,BUTTON,OBJPROP_BGCOLOR,g_active?InpPanelAccent:C'48,51,58');
- ObjectSetString(0,BUTTON,OBJPROP_TEXT,g_active?"Horizontal Ray [ON]":"Horizontal Ray");
+ if(ObjectFind(0,BUTTON)>=0)
+  ObjectSetInteger(0,BUTTON,OBJPROP_BGCOLOR,g_active?InpPanelAccent:C'48,51,58');
+ if(ObjectFind(0,BUTTON_TEXT)>=0)
+  ObjectSetString(0,BUTTON_TEXT,OBJPROP_TEXT,g_active?"Horizontal Ray [ON]":"Horizontal Ray");
 }
 void CreateToolbar()
 {
@@ -125,13 +126,20 @@ void CreateToolbar()
  ObjectSetInteger(0,HEADER,OBJPROP_COLOR,InpPanelAccent); ObjectSetInteger(0,HEADER,OBJPROP_FONTSIZE,8);
  // Non-selectable header avoids MT5's native object-selection displacement.
  ObjectSetInteger(0,HEADER,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,HEADER,OBJPROP_SELECTED,false); ObjectSetInteger(0,HEADER,OBJPROP_HIDDEN,true);
- ObjectCreate(0,BUTTON,OBJ_BUTTON,0,0,0);
+ // Use chart rectangle + label instead of native OBJ_BUTTON.
+ // Some third-party EAs interfere with native button objects on the same chart.
+ ObjectCreate(0,BUTTON,OBJ_RECTANGLE_LABEL,0,0,0);
  ObjectSetInteger(0,BUTTON,OBJPROP_CORNER,CORNER_LEFT_UPPER);
  ObjectSetInteger(0,BUTTON,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,BUTTON,OBJPROP_YDISTANCE,g_py+27);
  ObjectSetInteger(0,BUTTON,OBJPROP_XSIZE,171); ObjectSetInteger(0,BUTTON,OBJPROP_YSIZE,25);
- ObjectSetInteger(0,BUTTON,OBJPROP_COLOR,InpPanelForeground); ObjectSetInteger(0,BUTTON,OBJPROP_BORDER_COLOR,C'75,79,87');
- ObjectSetInteger(0,BUTTON,OBJPROP_FONTSIZE,9); ObjectSetInteger(0,BUTTON,OBJPROP_SELECTABLE,false);
+ ObjectSetInteger(0,BUTTON,OBJPROP_BGCOLOR,C'48,51,58'); ObjectSetInteger(0,BUTTON,OBJPROP_BORDER_COLOR,C'75,79,87');
+ ObjectSetInteger(0,BUTTON,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,BUTTON,OBJPROP_BACK,false);
  ObjectSetInteger(0,BUTTON,OBJPROP_HIDDEN,true);
+ ObjectCreate(0,BUTTON_TEXT,OBJ_LABEL,0,0,0);
+ ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+ ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_XDISTANCE,g_px+20); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_YDISTANCE,g_py+32);
+ ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_COLOR,InpPanelForeground); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_FONTSIZE,9);
+ ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_HIDDEN,true);
  ObjectCreate(0,STATUS,OBJ_LABEL,0,0,0);
  ObjectSetInteger(0,STATUS,OBJPROP_CORNER,CORNER_LEFT_UPPER);
  ObjectSetInteger(0,STATUS,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,STATUS,OBJPROP_YDISTANCE,g_py+60);
@@ -145,6 +153,7 @@ void MoveToolbar(int x,int y)
  ObjectSetInteger(0,PANEL,OBJPROP_XDISTANCE,g_px); ObjectSetInteger(0,PANEL,OBJPROP_YDISTANCE,g_py);
  ObjectSetInteger(0,HEADER,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,HEADER,OBJPROP_YDISTANCE,g_py+6);
  ObjectSetInteger(0,BUTTON,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,BUTTON,OBJPROP_YDISTANCE,g_py+27);
+ ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_XDISTANCE,g_px+20); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_YDISTANCE,g_py+32);
  ObjectSetInteger(0,STATUS,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,STATUS,OBJPROP_YDISTANCE,g_py+60);
 }
 void DrawHorizontal(datetime t,double price)
@@ -209,7 +218,7 @@ int OnInit()
 }
 void OnDeinit(const int reason)
 {
- ObjectDelete(0,PANEL); ObjectDelete(0,HEADER); ObjectDelete(0,BUTTON); ObjectDelete(0,STATUS);
+ ObjectDelete(0,PANEL); ObjectDelete(0,HEADER); ObjectDelete(0,BUTTON); ObjectDelete(0,BUTTON_TEXT); ObjectDelete(0,STATUS);
 }
 int OnCalculate(const int rates_total,const int prev_calculated,const datetime &time[],
  const double &open[],const double &high[],const double &low[],const double &close[],
@@ -219,7 +228,7 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
  // Rebuild the toolbar if any of its components has disappeared.
  if(InpShowToolbar &&
     (ObjectFind(0,PANEL)<0 || ObjectFind(0,HEADER)<0 ||
-     ObjectFind(0,BUTTON)<0 || ObjectFind(0,STATUS)<0))
+     ObjectFind(0,BUTTON)<0 || ObjectFind(0,BUTTON_TEXT)<0 || ObjectFind(0,STATUS)<0))
  {
   string previous_status="";
   if(ObjectFind(0,STATUS)>=0)
@@ -255,9 +264,16 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    return;
   }
  }
- if(id==CHARTEVENT_OBJECT_CLICK && sp==BUTTON) {
-  g_active=!g_active; RefreshButton(); Status(g_active?"Active: click a price level":"Tool disabled");
-  ObjectSetInteger(0,BUTTON,OBJPROP_STATE,false); ChartRedraw(0); return;
+ // Handle the custom-drawn button by chart coordinates (no native OBJ_BUTTON event).
+ if(id==CHARTEVENT_CLICK && !g_panel_place_mode && InpShowToolbar) {
+  int bx=(int)lp,by=(int)dp;
+  if(bx>=g_px+9 && bx<=g_px+180 && by>=g_py+27 && by<=g_py+52) {
+   g_active=!g_active;
+   RefreshButton();
+   Status(g_active?"Active: click a price level":"Tool disabled");
+   ChartRedraw(0);
+   return;
+  }
  }
  // While relocation mode is active, keep the entire toolbar locked to the cursor.
  if(id==CHARTEVENT_MOUSE_MOVE && g_panel_place_mode) {
