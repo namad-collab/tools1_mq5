@@ -392,7 +392,18 @@ void OnChartEvent(const int id,const long &lparam,const double &dparam,const str
    }
    if(id==CHARTEVENT_OBJECT_DRAG)
    {
-      // Drawing objects are native MT5 objects and remain freely draggable.
+      // Keep the text anchored to the first anchor when its drawing is moved.
+      if(StringFind(sparam,PREFIX)==0 && StringFind(sparam,"_TXT")<0)
+      {
+         string label=sparam+"_TXT";
+         if(ObjectFind(0,label)>=0)
+         {
+            datetime anchor_time=(datetime)ObjectGetInteger(0,sparam,OBJPROP_TIME,0);
+            double anchor_price=ObjectGetDouble(0,sparam,OBJPROP_PRICE,0);
+            if(anchor_time<=0) anchor_time=iTime(_Symbol,_Period,0);
+            ObjectMove(0,label,0,anchor_time,anchor_price);
+         }
+      }
       ChartRedraw(0);
    }
 }
