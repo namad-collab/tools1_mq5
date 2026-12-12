@@ -14,7 +14,6 @@ input int InpPanelY=35;
 input color InpPanelBackground=C'28,30,35';
 input color InpPanelForeground=clrWhiteSmoke;
 input color InpPanelAccent=clrDeepSkyBlue;
-input bool InpLabelIncludesTimeframe=true;
 input int InpLabelFontSize=9;
 input string InpLabelFont="Arial";
 input int InpLabelOffsetPoints=80;
@@ -28,27 +27,27 @@ input int InpM5Bars=20;
 input color InpM5Color=clrDeepSkyBlue;
 input int InpM5Width=2;
 input group "M15"
-input int InpM15Bars=20;
+input int InpM15Bars=25;
 input color InpM15Color=clrLimeGreen;
 input int InpM15Width=2;
 input group "M30"
-input int InpM30Bars=20;
+input int InpM30Bars=30;
 input color InpM30Color=clrOrange;
 input int InpM30Width=2;
 input group "H1"
-input int InpH1Bars=20;
+input int InpH1Bars=40;
 input color InpH1Color=clrMagenta;
 input int InpH1Width=2;
 input group "H4"
-input int InpH4Bars=20;
+input int InpH4Bars=50;
 input color InpH4Color=clrTomato;
 input int InpH4Width=2;
 input group "D1"
-input int InpD1Bars=20;
+input int InpD1Bars=60;
 input color InpD1Color=clrAqua;
 input int InpD1Width=2;
 input group "W1 / MN1 / Other"
-input int InpHigherBars=20;
+input int InpHigherBars=60;
 input color InpHigherColor=clrWhite;
 input int InpHigherWidth=2;
 
@@ -165,7 +164,7 @@ void DrawHorizontal(datetime t,double price)
  ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
  ObjectSetInteger(0,name,OBJPROP_BACK,false);
  ObjectSetString(0,name,OBJPROP_TOOLTIP,"Horizontal | "+TFName(tf)+" | "+IntegerToString(bars)+" bars");
- string caption=InpLabelIncludesTimeframe?"Horizontal ["+TFName(tf)+"]":"Horizontal";
+ string caption=TFName(tf);
  string label=name+"_TXT";
  if(ObjectCreate(0,label,OBJ_TEXT,0,t,price+InpLabelOffsetPoints*_Point)) {
   ObjectSetString(0,label,OBJPROP_TEXT,caption);
@@ -177,6 +176,9 @@ void DrawHorizontal(datetime t,double price)
   ObjectSetInteger(0,label,OBJPROP_HIDDEN,false);
  }
  Status(TFName(tf)+" | "+IntegerToString(bars)+" bars");
+ // One click creates exactly one line; immediately disarm the drawing tool.
+ g_active=false;
+ RefreshButton();
  ChartRedraw(0);
 }
 // Enforce equal anchor prices after every drag/change: the line cannot become diagonal.
