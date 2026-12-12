@@ -239,6 +239,7 @@ void SetObjectStyle(string name,DRAW_TOOL tool)
    ObjectSetInteger(0,name,OBJPROP_SELECTED,true);
    ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
    ObjectSetInteger(0,name,OBJPROP_BACK,false);
+   if(tool==TOOL_RECTANGLE) ObjectSetInteger(0,name,OBJPROP_FILL,false);
    ObjectSetString(0,name,OBJPROP_TOOLTIP,MakeLabel(tool)+" | Created on "+TFName((ENUM_TIMEFRAMES)_Period));
 }
 void AddTextLabel(string base,datetime t,double p,DRAW_TOOL tool)
@@ -344,10 +345,24 @@ void OnChartEvent(const int id,const long &lparam,const double &dparam,const str
       }
       return;
    }
-   if(id==CHARTEVENT_MOUSE_MOVE && g_panel_drag)
+   if(id==CHARTEVENT_MOUSE_MOVE && InpShowToolbar)
    {
       int mx=(int)lparam,my=(int)dparam;
-      MoveToolbar(mx-g_drag_dx,my-g_drag_dy);
+      int mouse_state=(int)StringToInteger(sparam);
+      bool left_down=((mouse_state & 1)==1);
+      bool on_header=(mx>=g_panel_x && mx<=g_panel_x+166 &&
+                      my>=g_panel_y && my<=g_panel_y+23);
+      if(left_down && (g_panel_drag || on_header))
+      {
+         if(!g_panel_drag)
+         {
+            g_panel_drag=true;
+            g_drag_dx=mx-g_panel_x;
+            g_drag_dy=my-g_panel_y;
+         }
+         MoveToolbar(mx-g_drag_dx,my-g_drag_dy);
+      }
+      else g_panel_drag=false;
       return;
    }
    if(id==CHARTEVENT_CLICK)
