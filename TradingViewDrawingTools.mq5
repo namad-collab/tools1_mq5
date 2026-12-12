@@ -219,13 +219,22 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
   g_active=false;
   RefreshButton();
   Status("Panel move: click the new location");
+  // Undo the tiny native object-selection nudge; placement is controlled by the mouse.
   ObjectSetInteger(0,HEADER,OBJPROP_SELECTED,false);
+  ObjectSetInteger(0,HEADER,OBJPROP_XDISTANCE,g_px+9);
+  ObjectSetInteger(0,HEADER,OBJPROP_YDISTANCE,g_py+6);
   ChartRedraw(0);
   return;
  }
  if(id==CHARTEVENT_OBJECT_CLICK && sp==BUTTON) {
   g_active=!g_active; RefreshButton(); Status(g_active?"Active: click a price level":"Tool disabled");
   ObjectSetInteger(0,BUTTON,OBJPROP_STATE,false); ChartRedraw(0); return;
+ }
+ // While relocation mode is active, keep the entire toolbar locked to the cursor.
+ if(id==CHARTEVENT_MOUSE_MOVE && g_panel_place_mode) {
+  MoveToolbar((int)lp,(int)dp);
+  ChartRedraw(0);
+  return;
  }
  if(id==CHARTEVENT_CLICK && g_panel_place_mode) {
   int x=(int)lp,y=(int)dp;
