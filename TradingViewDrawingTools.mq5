@@ -213,7 +213,23 @@ void OnDeinit(const int reason)
 }
 int OnCalculate(const int rates_total,const int prev_calculated,const datetime &time[],
  const double &open[],const double &high[],const double &low[],const double &close[],
- const long &tick_volume[],const long &volume[],const int &spread[]) { return rates_total; }
+ const long &tick_volume[],const long &volume[],const int &spread[])
+{
+ // Some EAs clear or replace chart objects during initialization.
+ // Rebuild the toolbar if any of its components has disappeared.
+ if(InpShowToolbar &&
+    (ObjectFind(0,PANEL)<0 || ObjectFind(0,HEADER)<0 ||
+     ObjectFind(0,BUTTON)<0 || ObjectFind(0,STATUS)<0))
+ {
+  string previous_status="";
+  if(ObjectFind(0,STATUS)>=0)
+   previous_status=ObjectGetString(0,STATUS,OBJPROP_TEXT);
+  CreateToolbar();
+  if(previous_status!="") Status(previous_status);
+  ChartRedraw(0);
+ }
+ return rates_total;
+}
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
  // R key toggles the one-shot horizontal-line drawing tool.
