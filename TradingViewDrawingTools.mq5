@@ -57,6 +57,27 @@ bool g_active=false, g_panel_place_mode=false;
 int g_px=12,g_py=35,g_seq=0;
 int g_grab_dx=0,g_grab_dy=0;
 
+string PanelXKey()
+{
+ return "TVHLINE_X_"+IntegerToString((long)ChartID());
+}
+string PanelYKey()
+{
+ return "TVHLINE_Y_"+IntegerToString((long)ChartID());
+}
+void SavePanelPosition()
+{
+ GlobalVariableSet(PanelXKey(),(double)g_px);
+ GlobalVariableSet(PanelYKey(),(double)g_py);
+}
+void LoadPanelPosition()
+{
+ g_px=InpPanelX;
+ g_py=InpPanelY;
+ if(GlobalVariableCheck(PanelXKey())) g_px=(int)GlobalVariableGet(PanelXKey());
+ if(GlobalVariableCheck(PanelYKey())) g_py=(int)GlobalVariableGet(PanelYKey());
+}
+
 string TFName(ENUM_TIMEFRAMES tf)
 {
  switch(tf) {
@@ -221,7 +242,7 @@ void EnforceHorizontal(string name)
 }
 int OnInit()
 {
- g_px=InpPanelX; g_py=InpPanelY;
+ LoadPanelPosition();
  if(InpShowToolbar)CreateToolbar();
  ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,false);
  EventSetTimer(1);
@@ -230,6 +251,7 @@ int OnInit()
 void OnDeinit(const int reason)
 {
  EventKillTimer();
+ SavePanelPosition();
  ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,false);
  ObjectDelete(0,PANEL); ObjectDelete(0,HEADER); ObjectDelete(0,BUTTON); ObjectDelete(0,BUTTON_TEXT); ObjectDelete(0,STATUS);
 }
@@ -300,6 +322,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
   MoveToolbar(x,y);
   g_panel_place_mode=false;
   ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,false);
+  SavePanelPosition();
   Status("Panel moved");
   ChartRedraw(0);
   return;
