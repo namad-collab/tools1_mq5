@@ -10,6 +10,11 @@
 #property indicator_plots 0
 #property description "Diagnostic build without toolbar/timer/mouse-move handling"
 
+input group "Label"
+input int InpLabelFontSize=9;
+input string InpLabelFont="Arial";
+input int InpLabelOffsetPoints=80;
+
 input group "M1"
 input int InpM1Bars=40;
 input color InpM1Color=clrGold;
