@@ -7,7 +7,11 @@
 #property copyright "OpenAI"
 #property version "2.20"
 #property indicator_chart_window
-#property indicator_plots 0
+#property indicator_plots 1
+#property indicator_type1 DRAW_NONE
+#property indicator_color1 clrBlue
+#property indicator_width1 2
+#property indicator_label1 "EMA 20"
 #property description "Minimal drawing tool with configurable keyboard shortcuts and toggleable RSI/MACD panes"
 
 input group "Label"
@@ -58,10 +62,20 @@ int g_rsi_original_height=0, g_macd_original_height=0;
 bool g_rsi_found=false, g_macd_found=false;
 bool g_rsi_visible=false, g_macd_visible=false;
 
+double g_ema_buffer[];
+int g_ema_handle=INVALID_HANDLE;
+bool g_ema_visible=false;
+bool g_ma_scan_done=false;
+bool g_external_ma_mode=false;
+bool g_external_ma_hidden=false;
+string g_external_ma_names[];
+int g_external_ma_handles[];
+
 input group "Keyboard Shortcuts"
 input string InpDrawKey="R";
 input string InpMACDKey="A";
 input string InpRSIKey="Z";
+input string InpMAKey="M";
 
 input group "Indicator Panel Heights"
 input int InpRSIPanelHeight=130;
@@ -158,6 +172,120 @@ void ToggleRSI()
    {
       SetPaneHeight(g_rsi_window,(int)MathMax(50,InpRSIPanelHeight));
       g_rsi_visible=true;
+   }
+   ChartRedraw(0);
+}
+
+bool IsMovingAverageName(string name)
+{
+   string n=name;
+   StringToUpper(n);
+   return (StringFind(n,"MOVING AVERAGE")>=0 ||
+           StringFind(n,"MOVINGAVERAGE")>=0 ||
+           StringFind(n,"EMA")>=0);
+}
+
+void ScanAndHideExistingMAs()
+{
+   ArrayResize(g_external_ma_names,0);
+   ArrayResize(g_external_ma_handles,0);
+   int total=ChartIndicatorsTotal(0,0);
+
+   // Iterate backwards because deleting an indicator changes list indices.
+   for(int i=total-1; i>=0; i--)
+   {
+      string name=ChartIndicatorName(0,0,i);
+      if(!IsMovingAverageName(name))
+         continue;
+
+      int handle=ChartIndicatorGet(0,0,name);
+      if(handle==INVALID_HANDLE)
+         continue;
+
+      if(ChartIndicatorDelete(0,0,name))
+      {
+         int n=ArraySize(g_external_ma_names);
+         ArrayResize(g_external_ma_names,n+1);
+         ArrayResize(g_external_ma_handles,n+1);
+         g_external_ma_names[n]=name;
+         g_external_ma_handles[n]=handle;
+      }
+      else
+         IndicatorRelease(handle);
+   }
+
+   g_external_ma_mode=(ArraySize(g_external_ma_handles)>0);
+   g_external_ma_hidden=g_external_ma_mode;
+   g_ma_scan_done=true;
+}
+
+void ToggleExternalMAs()
+{
+   int count=ArraySize(g_external_ma_handles);
+   if(count<=0)
+      return;
+
+   if(g_external_ma_hidden)
+   {
+      bool all_added=true;
+      for(int i=0; i<count; i++)
+      {
+         ResetLastError();
+         if(!ChartIndicatorAdd(0,0,g_external_ma_handles[i]))
+         {
+            all_added=false;
+            Print("DrawingTools: Could not restore moving average: ",
+                  g_external_ma_names[i]," | error=",GetLastError());
+         }
+      }
+      if(all_added)
+         g_external_ma_hidden=false;
+   }
+   else
+   {
+      bool all_removed=true;
+      for(int i=count-1; i>=0; i--)
+      {
+         ResetLastError();
+         if(!ChartIndicatorDelete(0,0,g_external_ma_names[i]))
+         {
+            all_removed=false;
+            Print("DrawingTools: Could not hide moving average: ",
+                  g_external_ma_names[i]," | error=",GetLastError());
+         }
+      }
+      if(all_removed)
+         g_external_ma_hidden=true;
+   }
+}
+
+void ToggleMovingAverage()
+{
+   if(!g_ma_scan_done)
+      ScanAndHideExistingMAs();
+
+   if(g_external_ma_mode)
+      ToggleExternalMAs();
+   else
+   {
+      if(g_ema_handle==INVALID_HANDLE)
+      {
+         g_ema_handle=iMA(_Symbol,(ENUM_TIMEFRAMES)_Period,20,0,MODE_EMA,PRICE_CLOSE);
+         if(g_ema_handle==INVALID_HANDLE)
+         {
+            Print("DrawingTools: Failed to create EMA 20. Error=",GetLastError());
+            return;
+         }
+      }
+
+      g_ema_visible=!g_ema_visible;
+      PlotIndexSetInteger(0,PLOT_DRAW_TYPE,g_ema_visible ? DRAW_LINE : DRAW_NONE);
+      if(g_ema_visible && BarsCalculated(g_ema_handle)>0)
+      {
+         int copied=CopyBuffer(g_ema_handle,0,0,Bars(_Symbol,(ENUM_TIMEFRAMES)_Period),g_ema_buffer);
+         if(copied<=0)
+            Print("DrawingTools: EMA 20 data is not ready yet. Error=",GetLastError());
+      }
    }
    ChartRedraw(0);
 }
@@ -259,6 +387,10 @@ void EnforceHorizontal(string name)
 
 int OnInit()
 {
+   SetIndexBuffer(0,g_ema_buffer,INDICATOR_DATA);
+   ArraySetAsSeries(g_ema_buffer,true);
+   PlotIndexSetInteger(0,PLOT_DRAW_TYPE,DRAW_NONE);
+   PlotIndexSetString(0,PLOT_LABEL,"EMA 20");
    FindIndicatorWindows();
    HideRSI();
    HideMACD();
@@ -267,6 +399,18 @@ int OnInit()
 }
 void OnDeinit(const int reason)
 {
+   // Restore pre-existing moving averages before removal or reinitialization.
+   if(g_external_ma_hidden)
+   {
+      for(int i=0; i<ArraySize(g_external_ma_handles); i++)
+         ChartIndicatorAdd(0,0,g_external_ma_handles[i]);
+   }
+   for(int i=0; i<ArraySize(g_external_ma_handles); i++)
+      if(g_external_ma_handles[i]!=INVALID_HANDLE)
+         IndicatorRelease(g_external_ma_handles[i]);
+   if(g_ema_handle!=INVALID_HANDLE)
+      IndicatorRelease(g_ema_handle);
+
    // Restore both panes to their original heights when this indicator is removed/reinitialized.
    if(g_rsi_found) SetPaneHeight(g_rsi_window,g_rsi_original_height);
    if(g_macd_found) SetPaneHeight(g_macd_window,g_macd_original_height);
@@ -276,6 +420,15 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
  const double &open[],const double &high[],const double &low[],const double &close[],
  const long &tick_volume[],const long &volume[],const int &spread[])
 {
+   if(g_ema_visible && g_ema_handle!=INVALID_HANDLE)
+   {
+      int calculated=BarsCalculated(g_ema_handle);
+      if(calculated>0)
+      {
+         int count=(int)MathMin(rates_total,calculated);
+         CopyBuffer(g_ema_handle,0,0,count,g_ema_buffer);
+      }
+   }
    return rates_total;
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
@@ -289,6 +442,11 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpRSIKey))
    {
       ToggleRSI();
+      return;
+   }
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpMAKey))
+   {
+      ToggleMovingAverage();
       return;
    }
    // Click the chart first to give it focus, then press the configured draw key.
