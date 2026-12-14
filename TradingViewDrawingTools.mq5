@@ -5,10 +5,10 @@
 //| line. This file is separate; the normal indicator is unchanged.  |
 //+------------------------------------------------------------------+
 #property copyright "OpenAI"
-#property version "2.10"
+#property version "2.20"
 #property indicator_chart_window
 #property indicator_plots 0
-#property description "Minimal drawing tool with A=MACD and Z=RSI subwindow switching"
+#property description "Minimal drawing tool with configurable keyboard shortcuts and toggleable RSI/MACD panes"
 
 input group "Label"
 input int InpLabelFontSize=9;
@@ -54,9 +54,30 @@ bool g_active=false;
 int g_seq=0;
 
 int g_rsi_window=-1, g_macd_window=-1;
-int g_rsi_height=0, g_macd_height=0;
+int g_rsi_original_height=0, g_macd_original_height=0;
 bool g_rsi_found=false, g_macd_found=false;
+bool g_rsi_visible=false, g_macd_visible=false;
 
+input group "Keyboard Shortcuts"
+input string InpDrawKey="R";
+input string InpMACDKey="A";
+input string InpRSIKey="Z";
+
+input group "Indicator Panel Heights"
+input int InpRSIPanelHeight=130;
+input int InpMACDPanelHeight=140;
+
+ushort NormalizeKey(string key)
+{
+   if(StringLen(key)<1)return 0;
+   ushort c=StringGetCharacter(key,0);
+   if(c>=97 && c<=122)c-=32;
+   return c;
+}
+bool KeyPressed(long key_code,string configured_key)
+{
+   return (key_code==NormalizeKey(configured_key));
+}
 bool IsRSIName(string name)
 {
    string n=name;
@@ -83,13 +104,13 @@ void FindIndicatorWindows()
          if(!g_rsi_found && IsRSIName(name))
          {
             g_rsi_window=w;
-            g_rsi_height=(int)ChartGetInteger(0,CHART_HEIGHT_IN_PIXELS,w);
+            g_rsi_original_height=(int)ChartGetInteger(0,CHART_HEIGHT_IN_PIXELS,w);
             g_rsi_found=true;
          }
          if(!g_macd_found && IsMACDName(name))
          {
             g_macd_window=w;
-            g_macd_height=(int)ChartGetInteger(0,CHART_HEIGHT_IN_PIXELS,w);
+            g_macd_original_height=(int)ChartGetInteger(0,CHART_HEIGHT_IN_PIXELS,w);
             g_macd_found=true;
          }
       }
@@ -103,34 +124,43 @@ void SetPaneHeight(int window,int height)
 void HideRSI()
 {
    if(g_rsi_found) SetPaneHeight(g_rsi_window,1);
+   g_rsi_visible=false;
 }
 void HideMACD()
 {
    if(g_macd_found) SetPaneHeight(g_macd_window,1);
+   g_macd_visible=false;
 }
-void ShowMACDOnly()
+void ToggleMACD()
 {
    if(!g_macd_found)
    {
-      Print("DrawingTools: MACD indicator pane was not found. Add MACD to the chart first.");
+      Print("DrawingTools: MACD indicator pane not found. Add MACD in a separate subwindow first.");
       return;
    }
-   if(g_rsi_found) HideRSI();
-   SetPaneHeight(g_macd_window,g_macd_height);
+   if(g_macd_visible) HideMACD();
+   else
+   {
+      SetPaneHeight(g_macd_window,(int)MathMax(50,InpMACDPanelHeight));
+      g_macd_visible=true;
+   }
    ChartRedraw(0);
 }
-void ShowRSIOnly()
+void ToggleRSI()
 {
    if(!g_rsi_found)
    {
-      Print("DrawingTools: RSI indicator pane was not found. Add RSI to the chart first.");
+      Print("DrawingTools: RSI indicator pane not found. Add RSI in a separate subwindow first.");
       return;
    }
-   if(g_macd_found) HideMACD();
-   SetPaneHeight(g_rsi_window,g_rsi_height);
+   if(g_rsi_visible) HideRSI();
+   else
+   {
+      SetPaneHeight(g_rsi_window,(int)MathMax(50,InpRSIPanelHeight));
+      g_rsi_visible=true;
+   }
    ChartRedraw(0);
 }
-
 
 string TFName(ENUM_TIMEFRAMES tf)
 {
@@ -238,8 +268,8 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    // Restore both panes to their original heights when this indicator is removed/reinitialized.
-   if(g_rsi_found) SetPaneHeight(g_rsi_window,g_rsi_height);
-   if(g_macd_found) SetPaneHeight(g_macd_window,g_macd_height);
+   if(g_rsi_found) SetPaneHeight(g_rsi_window,g_rsi_original_height);
+   if(g_macd_found) SetPaneHeight(g_macd_window,g_macd_original_height);
    ChartRedraw(0);
 }
 int OnCalculate(const int rates_total,const int prev_calculated,const datetime &time[],
@@ -250,19 +280,19 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
-   // A = show MACD only; Z = show RSI only.
-   if(id==CHARTEVENT_KEYDOWN && (lp==65 || lp==97))
+   // Configurable shortcuts: each indicator pane toggles independently.
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpMACDKey))
    {
-      ShowMACDOnly();
+      ToggleMACD();
       return;
    }
-   if(id==CHARTEVENT_KEYDOWN && (lp==90 || lp==122))
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpRSIKey))
    {
-      ShowRSIOnly();
+      ToggleRSI();
       return;
    }
-   // Click the chart first to give it focus, then press R to arm/disarm.
-   if(id==CHARTEVENT_KEYDOWN && (lp==82 || lp==114))
+   // Click the chart first to give it focus, then press the configured draw key.
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpDrawKey))
    {
       g_active=!g_active;
       ChartRedraw(0);
