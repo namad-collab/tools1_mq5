@@ -112,40 +112,50 @@ void RefreshButton()
 void CreateToolbar()
 {
  if(!InpShowToolbar)return;
- ObjectCreate(0,PANEL,OBJ_RECTANGLE_LABEL,0,0,0);
- ObjectSetInteger(0,PANEL,OBJPROP_CORNER,CORNER_LEFT_UPPER);
- ObjectSetInteger(0,PANEL,OBJPROP_XDISTANCE,g_px); ObjectSetInteger(0,PANEL,OBJPROP_YDISTANCE,g_py);
- ObjectSetInteger(0,PANEL,OBJPROP_XSIZE,190); ObjectSetInteger(0,PANEL,OBJPROP_YSIZE,86);
- ObjectSetInteger(0,PANEL,OBJPROP_BGCOLOR,InpPanelBackground);
- ObjectSetInteger(0,PANEL,OBJPROP_BORDER_COLOR,C'75,79,87');
- ObjectSetInteger(0,PANEL,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,PANEL,OBJPROP_HIDDEN,true);
- ObjectCreate(0,HEADER,OBJ_LABEL,0,0,0);
- ObjectSetInteger(0,HEADER,OBJPROP_CORNER,CORNER_LEFT_UPPER);
- ObjectSetInteger(0,HEADER,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,HEADER,OBJPROP_YDISTANCE,g_py+6);
- ObjectSetString(0,HEADER,OBJPROP_TEXT,"DRAWING TOOLS - drag here");
- ObjectSetInteger(0,HEADER,OBJPROP_COLOR,InpPanelAccent); ObjectSetInteger(0,HEADER,OBJPROP_FONTSIZE,8);
- // Non-selectable header avoids MT5's native object-selection displacement.
- ObjectSetInteger(0,HEADER,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,HEADER,OBJPROP_SELECTED,false); ObjectSetInteger(0,HEADER,OBJPROP_HIDDEN,true);
- // Use chart rectangle + label instead of native OBJ_BUTTON.
- // Some third-party EAs interfere with native button objects on the same chart.
- ObjectCreate(0,BUTTON,OBJ_RECTANGLE_LABEL,0,0,0);
- ObjectSetInteger(0,BUTTON,OBJPROP_CORNER,CORNER_LEFT_UPPER);
- ObjectSetInteger(0,BUTTON,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,BUTTON,OBJPROP_YDISTANCE,g_py+27);
- ObjectSetInteger(0,BUTTON,OBJPROP_XSIZE,171); ObjectSetInteger(0,BUTTON,OBJPROP_YSIZE,25);
- ObjectSetInteger(0,BUTTON,OBJPROP_BGCOLOR,C'48,51,58'); ObjectSetInteger(0,BUTTON,OBJPROP_BORDER_COLOR,C'75,79,87');
- ObjectSetInteger(0,BUTTON,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,BUTTON,OBJPROP_BACK,false);
- ObjectSetInteger(0,BUTTON,OBJPROP_HIDDEN,true);
- ObjectCreate(0,BUTTON_TEXT,OBJ_LABEL,0,0,0);
- ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_CORNER,CORNER_LEFT_UPPER);
- ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_XDISTANCE,g_px+20); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_YDISTANCE,g_py+32);
- ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_COLOR,InpPanelForeground); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_FONTSIZE,9);
- ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_HIDDEN,true);
- ObjectCreate(0,STATUS,OBJ_LABEL,0,0,0);
- ObjectSetInteger(0,STATUS,OBJPROP_CORNER,CORNER_LEFT_UPPER);
- ObjectSetInteger(0,STATUS,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,STATUS,OBJPROP_YDISTANCE,g_py+60);
- ObjectSetInteger(0,STATUS,OBJPROP_COLOR,clrSilver); ObjectSetInteger(0,STATUS,OBJPROP_FONTSIZE,8);
- ObjectSetInteger(0,STATUS,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,STATUS,OBJPROP_HIDDEN,true);
- RefreshButton(); Status("Click tool, then click chart");
+
+ if(ObjectFind(0,PANEL)<0) {
+  ObjectCreate(0,PANEL,OBJ_RECTANGLE_LABEL,0,0,0);
+  ObjectSetInteger(0,PANEL,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+  ObjectSetInteger(0,PANEL,OBJPROP_XDISTANCE,g_px); ObjectSetInteger(0,PANEL,OBJPROP_YDISTANCE,g_py);
+  ObjectSetInteger(0,PANEL,OBJPROP_XSIZE,190); ObjectSetInteger(0,PANEL,OBJPROP_YSIZE,86);
+  ObjectSetInteger(0,PANEL,OBJPROP_BGCOLOR,InpPanelBackground);
+  ObjectSetInteger(0,PANEL,OBJPROP_BORDER_COLOR,C'75,79,87');
+  ObjectSetInteger(0,PANEL,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,PANEL,OBJPROP_HIDDEN,true);
+ }
+ if(ObjectFind(0,HEADER)<0) {
+  ObjectCreate(0,HEADER,OBJ_LABEL,0,0,0);
+  ObjectSetInteger(0,HEADER,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+  ObjectSetInteger(0,HEADER,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,HEADER,OBJPROP_YDISTANCE,g_py+6);
+  ObjectSetString(0,HEADER,OBJPROP_TEXT,"DRAWING TOOLS - drag here");
+  ObjectSetInteger(0,HEADER,OBJPROP_COLOR,InpPanelAccent); ObjectSetInteger(0,HEADER,OBJPROP_FONTSIZE,8);
+  ObjectSetInteger(0,HEADER,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,HEADER,OBJPROP_SELECTED,false);
+  ObjectSetInteger(0,HEADER,OBJPROP_HIDDEN,true);
+ }
+ if(ObjectFind(0,BUTTON)<0) {
+  ObjectCreate(0,BUTTON,OBJ_RECTANGLE_LABEL,0,0,0);
+  ObjectSetInteger(0,BUTTON,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+  ObjectSetInteger(0,BUTTON,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,BUTTON,OBJPROP_YDISTANCE,g_py+27);
+  ObjectSetInteger(0,BUTTON,OBJPROP_XSIZE,171); ObjectSetInteger(0,BUTTON,OBJPROP_YSIZE,25);
+  ObjectSetInteger(0,BUTTON,OBJPROP_BGCOLOR,C'48,51,58'); ObjectSetInteger(0,BUTTON,OBJPROP_BORDER_COLOR,C'75,79,87');
+  ObjectSetInteger(0,BUTTON,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,BUTTON,OBJPROP_BACK,false);
+  ObjectSetInteger(0,BUTTON,OBJPROP_HIDDEN,true);
+ }
+ if(ObjectFind(0,BUTTON_TEXT)<0) {
+  ObjectCreate(0,BUTTON_TEXT,OBJ_LABEL,0,0,0);
+  ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+  ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_XDISTANCE,g_px+20); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_YDISTANCE,g_py+32);
+  ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_COLOR,InpPanelForeground); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_FONTSIZE,9);
+  ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_HIDDEN,true);
+ }
+ if(ObjectFind(0,STATUS)<0) {
+  ObjectCreate(0,STATUS,OBJ_LABEL,0,0,0);
+  ObjectSetInteger(0,STATUS,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+  ObjectSetInteger(0,STATUS,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,STATUS,OBJPROP_YDISTANCE,g_py+60);
+  ObjectSetInteger(0,STATUS,OBJPROP_COLOR,clrSilver); ObjectSetInteger(0,STATUS,OBJPROP_FONTSIZE,8);
+  ObjectSetInteger(0,STATUS,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,STATUS,OBJPROP_HIDDEN,true);
+ }
+ RefreshButton();
+ if(ObjectGetString(0,STATUS,OBJPROP_TEXT)=="") Status("Click tool, then click chart");
 }
 void MoveToolbar(int x,int y)
 {
@@ -213,31 +223,34 @@ int OnInit()
 {
  g_px=InpPanelX; g_py=InpPanelY;
  if(InpShowToolbar)CreateToolbar();
- ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,true);
+ ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,false);
+ EventSetTimer(1);
  return INIT_SUCCEEDED;
 }
 void OnDeinit(const int reason)
 {
+ EventKillTimer();
+ ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,false);
  ObjectDelete(0,PANEL); ObjectDelete(0,HEADER); ObjectDelete(0,BUTTON); ObjectDelete(0,BUTTON_TEXT); ObjectDelete(0,STATUS);
 }
 int OnCalculate(const int rates_total,const int prev_calculated,const datetime &time[],
  const double &open[],const double &high[],const double &low[],const double &close[],
  const long &tick_volume[],const long &volume[],const int &spread[])
 {
- // Some EAs clear or replace chart objects during initialization.
- // Rebuild the toolbar if any of its components has disappeared.
- if(InpShowToolbar &&
-    (ObjectFind(0,PANEL)<0 || ObjectFind(0,HEADER)<0 ||
-     ObjectFind(0,BUTTON)<0 || ObjectFind(0,BUTTON_TEXT)<0 || ObjectFind(0,STATUS)<0))
+ // Keep the calculation path lightweight: no object scans or redraws per tick.
+ return rates_total;
+}
+void OnTimer()
+{
+ // Check the toolbar once per second, independently of incoming market ticks.
+ if(!InpShowToolbar)return;
+ if(ObjectFind(0,PANEL)<0 || ObjectFind(0,HEADER)<0 ||
+    ObjectFind(0,BUTTON)<0 || ObjectFind(0,BUTTON_TEXT)<0 ||
+    ObjectFind(0,STATUS)<0)
  {
-  string previous_status="";
-  if(ObjectFind(0,STATUS)>=0)
-   previous_status=ObjectGetString(0,STATUS,OBJPROP_TEXT);
   CreateToolbar();
-  if(previous_status!="") Status(previous_status);
   ChartRedraw(0);
  }
- return rates_total;
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
@@ -255,6 +268,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
   int x=(int)lp,y=(int)dp;
   if(x>=g_px && x<=g_px+190 && y>=g_py && y<=g_py+22) {
    g_panel_place_mode=true;
+   ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,true);
    g_active=false;
    g_grab_dx=x-g_px;
    g_grab_dy=y-g_py;
@@ -285,6 +299,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
   int x=(int)lp-g_grab_dx,y=(int)dp-g_grab_dy;
   MoveToolbar(x,y);
   g_panel_place_mode=false;
+  ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,false);
   Status("Panel moved");
   ChartRedraw(0);
   return;
