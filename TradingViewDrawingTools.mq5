@@ -1,19 +1,16 @@
 //+------------------------------------------------------------------+
-//| TradingViewDrawingTools.mq5 - Horizontal Ray for MT5             |
+//| TradingViewDrawingTools_DIAGNOSTIC.mq5                           |
+//| Diagnostic build: no toolbar, timer, or mouse-move events.       |
+//| Use chart focus + R, then click the chart to draw one horizontal  |
+//| line. This file is separate; the normal indicator is unchanged.  |
 //+------------------------------------------------------------------+
 #property copyright "OpenAI"
-#property version "2.00"
+#property version "2.10"
 #property indicator_chart_window
 #property indicator_plots 0
-#property description "Single-click strictly horizontal ray with adjustable bar length"
+#property description "Minimal drawing tool with A=MACD and Z=RSI subwindow switching"
 
-input group "General"
-input bool InpShowToolbar=true;
-input int InpPanelX=12;
-input int InpPanelY=35;
-input color InpPanelBackground=C'28,30,35';
-input color InpPanelForeground=clrWhiteSmoke;
-input color InpPanelAccent=clrDeepSkyBlue;
+input group "Label"
 input int InpLabelFontSize=9;
 input string InpLabelFont="Arial";
 input int InpLabelOffsetPoints=80;
@@ -51,32 +48,89 @@ input int InpHigherBars=120;
 input color InpHigherColor=clrWhite;
 input int InpHigherWidth=2;
 
-string PREFIX="TVHLINE_", PANEL="TVHLINE_PANEL", HEADER="TVHLINE_HEADER";
-string BUTTON="TVHLINE_BUTTON", BUTTON_TEXT="TVHLINE_BUTTON_TEXT", STATUS="TVHLINE_STATUS";
-bool g_active=false, g_panel_place_mode=false;
-int g_px=12,g_py=35,g_seq=0;
-int g_grab_dx=0,g_grab_dy=0;
 
-string PanelXKey()
+string PREFIX="TVHLINE_DIAG_";
+bool g_active=false;
+int g_seq=0;
+
+int g_rsi_window=-1, g_macd_window=-1;
+int g_rsi_height=0, g_macd_height=0;
+bool g_rsi_found=false, g_macd_found=false;
+
+bool IsRSIName(string name)
 {
- return "TVHLINE_X_"+IntegerToString((long)ChartID());
+   string n=name;
+   StringToUpper(n);
+   return (StringFind(n,"RSI")>=0 || StringFind(n,"RELATIVE STRENGTH")>=0);
 }
-string PanelYKey()
+bool IsMACDName(string name)
 {
- return "TVHLINE_Y_"+IntegerToString((long)ChartID());
+   string n=name;
+   StringToUpper(n);
+   return (StringFind(n,"MACD")>=0 || StringFind(n,"MOVING AVERAGE CONVERGENCE")>=0);
 }
-void SavePanelPosition()
+void FindIndicatorWindows()
 {
- GlobalVariableSet(PanelXKey(),(double)g_px);
- GlobalVariableSet(PanelYKey(),(double)g_py);
+   g_rsi_window=-1; g_macd_window=-1;
+   g_rsi_found=false; g_macd_found=false;
+   int total=(int)ChartGetInteger(0,CHART_WINDOWS_TOTAL);
+   for(int w=1; w<total; w++)
+   {
+      int count=ChartIndicatorsTotal(0,w);
+      for(int i=0; i<count; i++)
+      {
+         string name=ChartIndicatorName(0,w,i);
+         if(!g_rsi_found && IsRSIName(name))
+         {
+            g_rsi_window=w;
+            g_rsi_height=(int)ChartGetInteger(0,CHART_HEIGHT_IN_PIXELS,w);
+            g_rsi_found=true;
+         }
+         if(!g_macd_found && IsMACDName(name))
+         {
+            g_macd_window=w;
+            g_macd_height=(int)ChartGetInteger(0,CHART_HEIGHT_IN_PIXELS,w);
+            g_macd_found=true;
+         }
+      }
+   }
 }
-void LoadPanelPosition()
+void SetPaneHeight(int window,int height)
 {
- g_px=InpPanelX;
- g_py=InpPanelY;
- if(GlobalVariableCheck(PanelXKey())) g_px=(int)GlobalVariableGet(PanelXKey());
- if(GlobalVariableCheck(PanelYKey())) g_py=(int)GlobalVariableGet(PanelYKey());
+   if(window<1 || height<1)return;
+   ChartSetInteger(0,CHART_HEIGHT_IN_PIXELS,window,height);
 }
+void HideRSI()
+{
+   if(g_rsi_found) SetPaneHeight(g_rsi_window,1);
+}
+void HideMACD()
+{
+   if(g_macd_found) SetPaneHeight(g_macd_window,1);
+}
+void ShowMACDOnly()
+{
+   if(!g_macd_found)
+   {
+      Print("DrawingTools: MACD indicator pane was not found. Add MACD to the chart first.");
+      return;
+   }
+   if(g_rsi_found) HideRSI();
+   SetPaneHeight(g_macd_window,g_macd_height);
+   ChartRedraw(0);
+}
+void ShowRSIOnly()
+{
+   if(!g_rsi_found)
+   {
+      Print("DrawingTools: RSI indicator pane was not found. Add RSI to the chart first.");
+      return;
+   }
+   if(g_macd_found) HideMACD();
+   SetPaneHeight(g_rsi_window,g_rsi_height);
+   ChartRedraw(0);
+}
+
 
 string TFName(ENUM_TIMEFRAMES tf)
 {
@@ -122,71 +176,6 @@ int TFWidth(ENUM_TIMEFRAMES tf)
  }
  return (int)MathMax(1,MathMin(5,w));
 }
-void Status(string s) { if(ObjectFind(0,STATUS)>=0) ObjectSetString(0,STATUS,OBJPROP_TEXT,s); }
-void RefreshButton()
-{
- if(ObjectFind(0,BUTTON)>=0)
-  ObjectSetInteger(0,BUTTON,OBJPROP_BGCOLOR,g_active?InpPanelAccent:C'48,51,58');
- if(ObjectFind(0,BUTTON_TEXT)>=0)
-  ObjectSetString(0,BUTTON_TEXT,OBJPROP_TEXT,g_active?"Horizontal Ray [ON]":"Horizontal Ray");
-}
-void CreateToolbar()
-{
- if(!InpShowToolbar)return;
-
- if(ObjectFind(0,PANEL)<0) {
-  ObjectCreate(0,PANEL,OBJ_RECTANGLE_LABEL,0,0,0);
-  ObjectSetInteger(0,PANEL,OBJPROP_CORNER,CORNER_LEFT_UPPER);
-  ObjectSetInteger(0,PANEL,OBJPROP_XDISTANCE,g_px); ObjectSetInteger(0,PANEL,OBJPROP_YDISTANCE,g_py);
-  ObjectSetInteger(0,PANEL,OBJPROP_XSIZE,190); ObjectSetInteger(0,PANEL,OBJPROP_YSIZE,86);
-  ObjectSetInteger(0,PANEL,OBJPROP_BGCOLOR,InpPanelBackground);
-  ObjectSetInteger(0,PANEL,OBJPROP_BORDER_COLOR,C'75,79,87');
-  ObjectSetInteger(0,PANEL,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,PANEL,OBJPROP_HIDDEN,true);
- }
- if(ObjectFind(0,HEADER)<0) {
-  ObjectCreate(0,HEADER,OBJ_LABEL,0,0,0);
-  ObjectSetInteger(0,HEADER,OBJPROP_CORNER,CORNER_LEFT_UPPER);
-  ObjectSetInteger(0,HEADER,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,HEADER,OBJPROP_YDISTANCE,g_py+6);
-  ObjectSetString(0,HEADER,OBJPROP_TEXT,"DRAWING TOOLS - drag here");
-  ObjectSetInteger(0,HEADER,OBJPROP_COLOR,InpPanelAccent); ObjectSetInteger(0,HEADER,OBJPROP_FONTSIZE,8);
-  ObjectSetInteger(0,HEADER,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,HEADER,OBJPROP_SELECTED,false);
-  ObjectSetInteger(0,HEADER,OBJPROP_HIDDEN,true);
- }
- if(ObjectFind(0,BUTTON)<0) {
-  ObjectCreate(0,BUTTON,OBJ_RECTANGLE_LABEL,0,0,0);
-  ObjectSetInteger(0,BUTTON,OBJPROP_CORNER,CORNER_LEFT_UPPER);
-  ObjectSetInteger(0,BUTTON,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,BUTTON,OBJPROP_YDISTANCE,g_py+27);
-  ObjectSetInteger(0,BUTTON,OBJPROP_XSIZE,171); ObjectSetInteger(0,BUTTON,OBJPROP_YSIZE,25);
-  ObjectSetInteger(0,BUTTON,OBJPROP_BGCOLOR,C'48,51,58'); ObjectSetInteger(0,BUTTON,OBJPROP_BORDER_COLOR,C'75,79,87');
-  ObjectSetInteger(0,BUTTON,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,BUTTON,OBJPROP_BACK,false);
-  ObjectSetInteger(0,BUTTON,OBJPROP_HIDDEN,true);
- }
- if(ObjectFind(0,BUTTON_TEXT)<0) {
-  ObjectCreate(0,BUTTON_TEXT,OBJ_LABEL,0,0,0);
-  ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_CORNER,CORNER_LEFT_UPPER);
-  ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_XDISTANCE,g_px+20); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_YDISTANCE,g_py+32);
-  ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_COLOR,InpPanelForeground); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_FONTSIZE,9);
-  ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_HIDDEN,true);
- }
- if(ObjectFind(0,STATUS)<0) {
-  ObjectCreate(0,STATUS,OBJ_LABEL,0,0,0);
-  ObjectSetInteger(0,STATUS,OBJPROP_CORNER,CORNER_LEFT_UPPER);
-  ObjectSetInteger(0,STATUS,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,STATUS,OBJPROP_YDISTANCE,g_py+60);
-  ObjectSetInteger(0,STATUS,OBJPROP_COLOR,clrSilver); ObjectSetInteger(0,STATUS,OBJPROP_FONTSIZE,8);
-  ObjectSetInteger(0,STATUS,OBJPROP_SELECTABLE,false); ObjectSetInteger(0,STATUS,OBJPROP_HIDDEN,true);
- }
- RefreshButton();
- if(ObjectGetString(0,STATUS,OBJPROP_TEXT)=="") Status("Click tool, then click chart");
-}
-void MoveToolbar(int x,int y)
-{
- g_px=(int)MathMax(0,x); g_py=(int)MathMax(0,y);
- ObjectSetInteger(0,PANEL,OBJPROP_XDISTANCE,g_px); ObjectSetInteger(0,PANEL,OBJPROP_YDISTANCE,g_py);
- ObjectSetInteger(0,HEADER,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,HEADER,OBJPROP_YDISTANCE,g_py+6);
- ObjectSetInteger(0,BUTTON,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,BUTTON,OBJPROP_YDISTANCE,g_py+27);
- ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_XDISTANCE,g_px+20); ObjectSetInteger(0,BUTTON_TEXT,OBJPROP_YDISTANCE,g_py+32);
- ObjectSetInteger(0,STATUS,OBJPROP_XDISTANCE,g_px+9); ObjectSetInteger(0,STATUS,OBJPROP_YDISTANCE,g_py+60);
-}
 void DrawHorizontal(datetime t,double price)
 {
  ENUM_TIMEFRAMES tf=(ENUM_TIMEFRAMES)_Period;
@@ -195,7 +184,7 @@ void DrawHorizontal(datetime t,double price)
  datetime t2=t+(datetime)(sec*bars);
  g_seq++;
  string name=PREFIX+IntegerToString((int)ChartID())+"_"+IntegerToString((int)TimeLocal())+"_"+IntegerToString(g_seq);
- if(!ObjectCreate(0,name,OBJ_TREND,0,t,price,t2,price)) { Status("Could not create line"); return; }
+ if(!ObjectCreate(0,name,OBJ_TREND,0,t,price,t2,price)) { return; }
  ObjectSetInteger(0,name,OBJPROP_RAY_RIGHT,false);
  ObjectSetInteger(0,name,OBJPROP_RAY_LEFT,false);
  ObjectSetInteger(0,name,OBJPROP_COLOR,TFColor(tf));
@@ -217,13 +206,10 @@ void DrawHorizontal(datetime t,double price)
   ObjectSetInteger(0,label,OBJPROP_SELECTABLE,true);
   ObjectSetInteger(0,label,OBJPROP_HIDDEN,false);
  }
- Status(TFName(tf)+" | "+IntegerToString(bars)+" bars");
  // One click creates exactly one line; immediately disarm the drawing tool.
  g_active=false;
- RefreshButton();
  ChartRedraw(0);
 }
-// Enforce equal anchor prices after every drag/change: the line cannot become diagonal.
 void EnforceHorizontal(string name)
 {
  if(ObjectFind(0,name)<0)return;
@@ -240,110 +226,69 @@ void EnforceHorizontal(string name)
  if(ObjectFind(0,label)>=0)
   ObjectMove(0,label,0,t0,p0+InpLabelOffsetPoints*_Point);
 }
+
 int OnInit()
 {
- LoadPanelPosition();
- if(InpShowToolbar)CreateToolbar();
- ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,false);
- EventSetTimer(1);
- return INIT_SUCCEEDED;
+   FindIndicatorWindows();
+   HideRSI();
+   HideMACD();
+   ChartRedraw(0);
+   return INIT_SUCCEEDED;
 }
 void OnDeinit(const int reason)
 {
- EventKillTimer();
- SavePanelPosition();
- ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,false);
- ObjectDelete(0,PANEL); ObjectDelete(0,HEADER); ObjectDelete(0,BUTTON); ObjectDelete(0,BUTTON_TEXT); ObjectDelete(0,STATUS);
+   // Restore both panes to their original heights when this indicator is removed/reinitialized.
+   if(g_rsi_found) SetPaneHeight(g_rsi_window,g_rsi_height);
+   if(g_macd_found) SetPaneHeight(g_macd_window,g_macd_height);
+   ChartRedraw(0);
 }
 int OnCalculate(const int rates_total,const int prev_calculated,const datetime &time[],
  const double &open[],const double &high[],const double &low[],const double &close[],
  const long &tick_volume[],const long &volume[],const int &spread[])
 {
- // Keep the calculation path lightweight: no object scans or redraws per tick.
- return rates_total;
-}
-void OnTimer()
-{
- // Check the toolbar once per second, independently of incoming market ticks.
- if(!InpShowToolbar)return;
- if(ObjectFind(0,PANEL)<0 || ObjectFind(0,HEADER)<0 ||
-    ObjectFind(0,BUTTON)<0 || ObjectFind(0,BUTTON_TEXT)<0 ||
-    ObjectFind(0,STATUS)<0)
- {
-  CreateToolbar();
-  ChartRedraw(0);
- }
+   return rates_total;
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
- // R key toggles the one-shot horizontal-line drawing tool.
- if(id==CHARTEVENT_KEYDOWN && !g_panel_place_mode && (lp==82 || lp==114)) {
-  g_active=!g_active;
-  RefreshButton();
-  Status(g_active?"Active (R): click a price level":"Tool disabled (R)");
-  ChartRedraw(0);
-  return;
- }
- // Detect a click on the header using chart coordinates. The header itself
- // is non-selectable, so MT5 cannot nudge it during native object selection.
- if(id==CHARTEVENT_CLICK && !g_panel_place_mode && InpShowToolbar) {
-  int x=(int)lp,y=(int)dp;
-  if(x>=g_px && x<=g_px+190 && y>=g_py && y<=g_py+22) {
-   g_panel_place_mode=true;
-   ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,true);
-   g_active=false;
-   g_grab_dx=x-g_px;
-   g_grab_dy=y-g_py;
-   RefreshButton();
-   Status("Move panel: click to place");
-   ChartRedraw(0);
-   return;
-  }
- }
- // Handle the custom-drawn button by chart coordinates (no native OBJ_BUTTON event).
- if(id==CHARTEVENT_CLICK && !g_panel_place_mode && InpShowToolbar) {
-  int bx=(int)lp,by=(int)dp;
-  if(bx>=g_px+9 && bx<=g_px+180 && by>=g_py+27 && by<=g_py+52) {
-   g_active=!g_active;
-   RefreshButton();
-   Status(g_active?"Active: click a price level":"Tool disabled");
-   ChartRedraw(0);
-   return;
-  }
- }
- // While relocation mode is active, keep the entire toolbar locked to the cursor.
- if(id==CHARTEVENT_MOUSE_MOVE && g_panel_place_mode) {
-  MoveToolbar((int)lp-g_grab_dx,(int)dp-g_grab_dy);
-  ChartRedraw(0);
-  return;
- }
- if(id==CHARTEVENT_CLICK && g_panel_place_mode) {
-  int x=(int)lp-g_grab_dx,y=(int)dp-g_grab_dy;
-  MoveToolbar(x,y);
-  g_panel_place_mode=false;
-  ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,false);
-  SavePanelPosition();
-  Status("Panel moved");
-  ChartRedraw(0);
-  return;
- }
- if(id==CHARTEVENT_CLICK && g_active) {
-  int x=(int)lp,y=(int)dp;
-  if(InpShowToolbar && x>=g_px && x<=g_px+190 && y>=g_py && y<=g_py+86)return;
-  datetime t; double p; int sub=0;
-  if(ChartXYToTimePrice(0,x,y,sub,t,p))DrawHorizontal(t,p);
-  return;
- }
- if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,PREFIX)==0 &&
-    StringFind(sp,"_TXT")<0) {
-  // Remove the paired timeframe label when its horizontal line is deleted.
-  ObjectDelete(0,sp+"_TXT");
-  ChartRedraw(0);
-  return;
- }
- if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
-    StringFind(sp,PREFIX)==0 && StringFind(sp,"_TXT")<0) {
-  EnforceHorizontal(sp); ChartRedraw(0);
- }
+   // A = show MACD only; Z = show RSI only.
+   if(id==CHARTEVENT_KEYDOWN && (lp==65 || lp==97))
+   {
+      ShowMACDOnly();
+      return;
+   }
+   if(id==CHARTEVENT_KEYDOWN && (lp==90 || lp==122))
+   {
+      ShowRSIOnly();
+      return;
+   }
+   // Click the chart first to give it focus, then press R to arm/disarm.
+   if(id==CHARTEVENT_KEYDOWN && (lp==82 || lp==114))
+   {
+      g_active=!g_active;
+      ChartRedraw(0);
+      return;
+   }
+   if(id==CHARTEVENT_CLICK && g_active)
+   {
+      datetime t;
+      double price;
+      int sub=0;
+      if(ChartXYToTimePrice(0,(int)lp,(int)dp,sub,t,price))
+         DrawHorizontal(t,price);
+      return;
+   }
+   if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,PREFIX)==0 &&
+      StringFind(sp,"_TXT")<0)
+   {
+      ObjectDelete(0,sp+"_TXT");
+      ChartRedraw(0);
+      return;
+   }
+   if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
+      StringFind(sp,PREFIX)==0 && StringFind(sp,"_TXT")<0)
+   {
+      EnforceHorizontal(sp);
+      ChartRedraw(0);
+   }
 }
 //+------------------------------------------------------------------+
