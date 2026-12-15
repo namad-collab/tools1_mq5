@@ -259,6 +259,8 @@ void EnforceHorizontal(string name)
 
 int OnInit()
 {
+   // Enable object-deletion notifications so deleting a line also removes its paired text.
+   ChartSetInteger(0,CHART_EVENT_OBJECT_DELETE,true);
    FindIndicatorWindows();
    HideRSI();
    HideMACD();
