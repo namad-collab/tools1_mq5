@@ -1346,10 +1346,13 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       // next mouse-move handle scan and prevents HALF from moving the group.
       string risk_handle=g_rr_selected_base+"_RISK";
       string half_handle=g_rr_selected_base+"_HALF";
+      // Clear both handles first, then select only the handle clicked.
       if(ObjectFind(0,risk_handle)>=0)
-         ObjectSetInteger(0,risk_handle,OBJPROP_SELECTED,!g_rr_dragging_half);
+         ObjectSetInteger(0,risk_handle,OBJPROP_SELECTED,false);
       if(ObjectFind(0,half_handle)>=0)
-         ObjectSetInteger(0,half_handle,OBJPROP_SELECTED,g_rr_dragging_half);
+         ObjectSetInteger(0,half_handle,OBJPROP_SELECTED,false);
+      if(ObjectFind(0,sp)>=0)
+         ObjectSetInteger(0,sp,OBJPROP_SELECTED,true);
       // The group-object cache is global; refresh it for the exact drawing
       // the user clicked before applying HALF drag displacement.
       CacheRRGroupObjects(g_rr_selected_base);
