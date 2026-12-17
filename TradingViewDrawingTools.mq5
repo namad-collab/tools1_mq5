@@ -1297,6 +1297,15 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    {
       g_rr_selected_base=RRBaseFromName(sp);
       g_rr_dragging_half=(StringFind(sp,"_HALF")>0);
+      // Keep exactly one RR handle selected. MT5 can retain the previous
+      // SL selection after a completed drag, which otherwise wins the
+      // next mouse-move handle scan and prevents HALF from moving the group.
+      string risk_handle=g_rr_selected_base+"_RISK";
+      string half_handle=g_rr_selected_base+"_HALF";
+      if(ObjectFind(0,risk_handle)>=0)
+         ObjectSetInteger(0,risk_handle,OBJPROP_SELECTED,!g_rr_dragging_half);
+      if(ObjectFind(0,half_handle)>=0)
+         ObjectSetInteger(0,half_handle,OBJPROP_SELECTED,g_rr_dragging_half);
       // The group-object cache is global; refresh it for the exact drawing
       // the user clicked before applying HALF drag displacement.
       CacheRRGroupObjects(g_rr_selected_base);
@@ -1324,6 +1333,10 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       // routing movement to the SL handle instead of the clicked HALF.
       if(id==CHARTEVENT_OBJECT_DRAG)
       {
+         // Release the SL selection so it cannot be mistaken for the next
+         // group-move handle when the user starts dragging HALF.
+         if(ObjectFind(0,sp)>=0)
+            ObjectSetInteger(0,sp,OBJPROP_SELECTED,false);
          g_rr_selected_base="";
          g_rr_dragging_half=false;
          g_rr_last_stop_price=0.0;
