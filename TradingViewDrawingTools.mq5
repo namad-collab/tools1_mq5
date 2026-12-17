@@ -741,6 +741,48 @@ void MoveRRObject(string name,datetime t1,double p1,datetime t2,double p2)
    if(type==OBJ_TREND || type==OBJ_RECTANGLE)
       ObjectMove(0,name,1,t2,p2);
 }
+bool FindRRHandleAtCursor(const int mouse_x,const int mouse_y,string &handle_name,bool &is_half)
+{
+   int total=ObjectsTotal(0,-1,-1);
+   int best_distance=1000000;
+   string best_name="";
+   bool best_half=false;
+
+   for(int i=0;i<total;i++)
+   {
+      string name=ObjectName(0,i,-1,-1);
+      if(StringFind(name,"TVRR_DIAG_")!=0) continue;
+
+      bool candidate_half=EndsWith(name,"_HALF");
+      bool candidate_risk=EndsWith(name,"_RISK");
+      if(!candidate_half && !candidate_risk) continue;
+      if(!(bool)ObjectGetInteger(0,name,OBJPROP_SELECTED)) continue;
+
+      datetime t1=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,0);
+      datetime t2=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,1);
+      double price=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
+      int x1=0,y1=0,x2=0,y2=0;
+      if(!ChartTimePriceToXY(0,0,t1,price,x1,y1)) continue;
+      if(!ChartTimePriceToXY(0,0,t2,price,x2,y2)) continue;
+
+      int left=(int)MathMin(x1,x2)-8;
+      int right=(int)MathMax(x1,x2)+8;
+      if(mouse_x<left || mouse_x>right) continue;
+
+      int distance=(int)MathAbs(mouse_y-y1);
+      if(distance<best_distance)
+      {
+         best_distance=distance;
+         best_name=name;
+         best_half=candidate_half;
+      }
+   }
+
+   if(best_name=="" || best_distance>14) return false;
+   handle_name=best_name;
+   is_half=best_half;
+   return true;
+}
 void SyncRRGroupFromMaster(string master)
 {
    string base=RRBaseFromName(master);
@@ -1173,34 +1215,36 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       }
       else if(left_down)
       {
-         // One scan to identify the selected handle; subsequent move events
-         // reuse the cached group and do not enumerate every chart object.
-         int total=ObjectsTotal(0,-1,-1);
-         for(int i=total-1;i>=0;i--)
+         // More than one handle can remain selected in MT5 after successive
+         // drags. Resolve the active handle by the cursor's actual distance
+         // to each selected horizontal line, not by object enumeration order.
+         string candidate="";
+         bool is_half=false;
+         if(FindRRHandleAtCursor((int)lp,(int)dp,candidate,is_half))
          {
-            string candidate=ObjectName(0,i,-1,-1);
-            if(StringFind(candidate,"TVRR_DIAG_")!=0) continue;
-            bool is_half=EndsWith(candidate,"_HALF");
-            bool is_risk=EndsWith(candidate,"_RISK");
-            if(!is_half && !is_risk) continue;
-            if(!(bool)ObjectGetInteger(0,candidate,OBJPROP_SELECTED)) continue;
-
-            g_rr_selected_base=RRBaseFromName(candidate);
-            g_rr_dragging_half=is_half;
-            if(g_rr_selected_base=="") break;
-            CacheRRGroupObjects(g_rr_selected_base);
-            if(is_half)
+            string candidate_base=RRBaseFromName(candidate);
+            if(candidate_base!="" && candidate_base!=g_rr_selected_base)
             {
-               g_rr_last_half_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
-               g_rr_last_half_time=(datetime)ObjectGetInteger(0,candidate,OBJPROP_TIME,0);
-               SyncRRGroupFromHalf(candidate);
+               g_rr_selected_base=candidate_base;
+               g_rr_dragging_half=is_half;
+               g_rr_last_stop_price=0.0;
+               g_rr_last_half_price=0.0;
+               g_rr_last_half_time=0;
+               CacheRRGroupObjects(candidate_base);
+               if(is_half)
+               {
+                  g_rr_last_half_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
+                  g_rr_last_half_time=(datetime)ObjectGetInteger(0,candidate,OBJPROP_TIME,0);
+               }
+               else
+                  g_rr_last_stop_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
             }
-            else
+            if(g_rr_selected_base==candidate_base)
             {
-               g_rr_last_stop_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
-               SyncRRGroupFromMaster(candidate);
+               g_rr_dragging_half=is_half;
+               if(is_half) SyncRRGroupFromHalf(candidate);
+               else SyncRRGroupFromMaster(candidate);
             }
-            break;
          }
       }
       else
