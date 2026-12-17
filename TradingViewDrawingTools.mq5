@@ -107,6 +107,16 @@ input string InpMACDKey="A";
 input string InpRSIKey="Z";
 input string InpRiskRewardKey="Q";
 
+enum ENUM_RR_RISK_MODE
+{
+   RR_RISK_PERCENT, // Risk as a percentage of account equity
+   RR_RISK_MONEY    // Fixed risk amount in account currency
+};
+input group "Position Size"
+input ENUM_RR_RISK_MODE InpRiskMode=RR_RISK_PERCENT;
+input double InpRiskPercent=0.5;
+input double InpRiskMoney=5.0;
+
 input group "Risk / Reward"
 input int InpRRLevels=3;
 input color InpRiskColor=clrTomato;
@@ -555,6 +565,58 @@ void OnTimer()
       g_rr_sound_timer_active=false;
    }
 }
+int VolumeDigits(double step)
+{
+   for(int digits=0;digits<=8;digits++)
+      if(MathAbs(NormalizeDouble(step,digits)-step)<1e-10) return digits;
+   return 8;
+}
+
+double CalculateRRVolume(double entry,double stop)
+{
+   double distance=MathAbs(entry-stop);
+   if(entry<=0.0 || stop<=0.0 || distance<=_Point*0.1) return 0.0;
+
+   double risk_money=0.0;
+   if(InpRiskMode==RR_RISK_PERCENT)
+      risk_money=AccountInfoDouble(ACCOUNT_EQUITY)*MathMax(0.0,InpRiskPercent)/100.0;
+   else
+      risk_money=MathMax(0.0,InpRiskMoney);
+   if(risk_money<=0.0) return 0.0;
+
+   ENUM_ORDER_TYPE order_type=(stop<entry ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
+   double one_lot_result=0.0;
+   if(!OrderCalcProfit(order_type,_Symbol,1.0,entry,stop,one_lot_result))
+   {
+      Print("DrawingTools: OrderCalcProfit failed. Error=",GetLastError());
+      return 0.0;
+   }
+   double loss_per_lot=MathAbs(one_lot_result);
+   if(loss_per_lot<=0.0) return 0.0;
+
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double min_volume=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
+   double max_volume=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   if(step<=0.0 || min_volume<=0.0 || max_volume<=0.0) return 0.0;
+
+   // Round down so the calculated volume does not exceed the selected risk.
+   double raw_volume=risk_money/loss_per_lot;
+   double volume=MathFloor(raw_volume/step+1e-10)*step;
+   if(volume<min_volume) return 0.0;
+   volume=MathMin(volume,max_volume);
+   return NormalizeDouble(volume,VolumeDigits(step));
+}
+
+void UpdateRREntryVolumeLabel(string base,double entry,double stop)
+{
+   string label=base+"_ENTRY_TXT";
+   if(ObjectFind(0,label)<0) return;
+   double volume=CalculateRRVolume(entry,stop);
+   int digits=VolumeDigits(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP));
+   string caption="Entry ("+DoubleToString(volume,digits)+")";
+   ObjectSetString(0,label,OBJPROP_TEXT,caption);
+}
+
 int RRGroupLevels(string base)
 {
    string entry_name=base+"_ENTRY";
@@ -684,6 +746,7 @@ void SyncRRGroupFromMaster(string master)
    ObjectMove(0,master,1,t2,stop);
    g_rr_last_stop_price=stop;
    double entry=ObjectGetDouble(0,base+"_ENTRY",OBJPROP_PRICE,0);
+   UpdateRREntryVolumeLabel(base,entry,stop);
    double risk=MathAbs(entry-stop);
    if(risk<=_Point*0.1) return;
    bool is_long=(stop<entry);
@@ -919,7 +982,10 @@ void DrawRiskReward(datetime stop_time,double stop_price)
    CreateRRLine(base+"_REWARD",t1,t2,far_tp,InpRewardColor,width,false);
    CreateRRLine(base+"_ENTRY",t1,t2,g_rr_entry_price,InpEntryColor,width,false);
    ObjectSetString(0,base+"_ENTRY",OBJPROP_TOOLTIP,"RR_LEVELS="+IntegerToString(levels));
-   CreateRRLabel(base+"_ENTRY_TXT","ENTRY",t2,g_rr_entry_price,InpEntryColor);
+   double initial_volume=CalculateRRVolume(g_rr_entry_price,stop_price);
+   int volume_digits=VolumeDigits(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP));
+   string entry_caption="Entry ("+DoubleToString(initial_volume,volume_digits)+")";
+   CreateRRLabel(base+"_ENTRY_TXT",entry_caption,t2,g_rr_entry_price,InpEntryColor);
    CreateRRLabel(base+"_SL_TXT","SL",t2,stop_price,InpRiskColor);
    double half_price=(g_rr_entry_price+stop_price)*0.5;
    CreateRRLine(base+"_HALF",t1,t2,half_price,clrSilver,width,true);
