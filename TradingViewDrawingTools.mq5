@@ -56,6 +56,8 @@ bool g_rr_dragging=false;
 bool g_rr_cleanup=false;
 string g_rr_selected_base="";
 double g_rr_last_stop_price=0.0;
+double g_rr_last_half_price=0.0;
+bool g_rr_dragging_half=false;
 bool g_mouse_move_original=false;
 bool g_mouse_scroll_original=true;
 bool g_mouse_scroll_locked=false;
@@ -82,8 +84,8 @@ input int InpRRLevels=3;
 input color InpRiskColor=clrTomato;
 input color InpRewardColor=clrMediumSeaGreen;
 input color InpEntryColor=clrDodgerBlue;
-input color InpRiskBackgroundColor=C'255,220,220';
-input color InpRewardBackgroundColor=C'211,242,220';
+input color InpRiskBackgroundColor=C'255,190,190';
+input color InpRewardBackgroundColor=C'190,235,200';
 input bool InpRRShowBackground=true;
 input ENUM_LINE_STYLE InpRRLineStyle=STYLE_SOLID;
 input int InpRRLineWidth=1;
@@ -314,7 +316,7 @@ void CreateRRBackground(string name,datetime t1,double p1,datetime t2,double p2,
 string RRBaseFromName(string name)
 {
    int cut=-1;
-   string suffixes[5]={"_RISK","_REWARD","_ENTRY","_SL","_TP"};
+   string suffixes[6]={"_RISK","_REWARD","_ENTRY","_HALF","_SL","_TP"};
    for(int i=0;i<5;i++)
    {
       int p=StringFind(name,suffixes[i]);
@@ -379,6 +381,9 @@ void SyncRRGroupFromMaster(string master)
    MoveRRObject(base+"_ENTRY",t1,entry,t2,entry);
    MoveRRObject(base+"_ENTRY_TXT",t2,entry,t2,entry);
    MoveRRObject(base+"_SL_TXT",t2,stop,t2,stop);
+   double half=(entry+stop)*0.5;
+   MoveRRObject(base+"_HALF",t1,half,t2,half);
+   MoveRRObject(base+"_HALF_TXT",t2,half,t2,half);
    double far_tp=entry+(is_long?1.0:-1.0)*risk*levels;
    MoveRRObject(base+"_REWARD",t1,far_tp,t2,far_tp);
    if(InpRRShowBackground)
@@ -394,6 +399,42 @@ void SyncRRGroupFromMaster(string master)
       MoveRRObject(base+suffix,t1,tp,t2,tp);
       MoveRRObject(base+suffix+"_TXT",t2,tp,t2,tp);
    }
+   ChartRedraw(0);
+}
+
+void SyncRRGroupFromHalf(string half_line)
+{
+   string base=RRBaseFromName(half_line);
+   if(base=="" || ObjectFind(0,half_line)<0) return;
+   double current=ObjectGetDouble(0,half_line,OBJPROP_PRICE,0);
+   if(g_rr_last_half_price<=0.0)
+   {
+      g_rr_last_half_price=current;
+      return;
+   }
+   double delta=current-g_rr_last_half_price;
+   if(MathAbs(delta)<=_Point*0.1) return;
+
+   int total=ObjectsTotal(0,-1,-1);
+   string prefix=base+"_";
+   for(int i=total-1;i>=0;i--)
+   {
+      string name=ObjectName(0,i,-1,-1);
+      if(StringFind(name,prefix)!=0 || name==half_line) continue;
+      if(ObjectFind(0,name)<0) continue;
+      long type=ObjectGetInteger(0,name,OBJPROP_TYPE);
+      datetime t1=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,0);
+      double p1=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
+      datetime t2=t1;
+      double p2=p1;
+      if(type==OBJ_TREND || type==OBJ_RECTANGLE)
+      {
+         t2=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,1);
+         p2=ObjectGetDouble(0,name,OBJPROP_PRICE,1);
+      }
+      MoveRRObject(name,t1,p1+delta,t2,p2+delta);
+   }
+   g_rr_last_half_price=current;
    ChartRedraw(0);
 }
 
@@ -468,6 +509,9 @@ void DrawRiskReward(datetime stop_time,double stop_price)
    CreateRRLine(base+"_ENTRY",t1,t2,g_rr_entry_price,InpEntryColor,width,false);
    CreateRRLabel(base+"_ENTRY_TXT","ENTRY",t2,g_rr_entry_price,InpEntryColor);
    CreateRRLabel(base+"_SL_TXT","SL",t2,stop_price,InpRiskColor);
+   double half_price=(g_rr_entry_price+stop_price)*0.5;
+   CreateRRLine(base+"_HALF",t1,t2,half_price,clrSilver,width,true);
+   CreateRRLabel(base+"_HALF_TXT","HALF",t2,half_price,clrSilver);
    for(int level=1;level<=levels;level++)
    {
       double tp=g_rr_entry_price+(is_long?1.0:-1.0)*risk*level;
@@ -609,14 +653,19 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    {
       int mx=(int)lp, my=(int)dp;
       bool left_down=((StringToInteger(sp)&1)!=0);
-      string master=g_rr_selected_base+"_RISK";
+      string master=g_rr_selected_base+(g_rr_dragging_half?"_HALF":"_RISK");
       if(left_down && ObjectFind(0,master)>=0 &&
          (bool)ObjectGetInteger(0,master,OBJPROP_SELECTED))
-         SyncRRGroupFromMaster(master);
+      {
+         if(g_rr_dragging_half) SyncRRGroupFromHalf(master);
+         else SyncRRGroupFromMaster(master);
+      }
       else if(!left_down)
       {
          g_rr_selected_base="";
          g_rr_last_stop_price=0.0;
+         g_rr_last_half_price=0.0;
+         g_rr_dragging_half=false;
       }
       return;
    }
@@ -670,16 +719,29 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       return;
    }
    if(id==CHARTEVENT_OBJECT_CLICK && StringFind(sp,"TVRR_DIAG_")==0 &&
-      StringFind(sp,"_RISK")>0)
+      (StringFind(sp,"_RISK")>0 || StringFind(sp,"_HALF")>0))
    {
       g_rr_selected_base=RRBaseFromName(sp);
-      g_rr_last_stop_price=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
+      g_rr_dragging_half=(StringFind(sp,"_HALF")>0);
+      if(g_rr_dragging_half)
+         g_rr_last_half_price=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
+      else
+         g_rr_last_stop_price=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
       return;
    }
    if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
       StringFind(sp,"TVRR_DIAG_")==0 && StringFind(sp,"_RISK")>0)
    {
       SyncRRGroupFromMaster(sp);
+      return;
+   }
+   if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
+      StringFind(sp,"TVRR_DIAG_")==0 && StringFind(sp,"_HALF")>0)
+   {
+      if(g_rr_last_half_price<=0.0)
+         g_rr_last_half_price=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
+      else
+         SyncRRGroupFromHalf(sp);
       return;
    }
    if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
