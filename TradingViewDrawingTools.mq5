@@ -1312,11 +1312,25 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
       StringFind(sp,"TVRR_DIAG_")==0 && StringFind(sp,"_RISK")>0)
    {
+      string base=RRBaseFromName(sp);
       SyncRRGroupFromMaster(sp);
-      double entry=ObjectGetDouble(0,RRBaseFromName(sp)+"_ENTRY",OBJPROP_PRICE,0);
+      double entry=ObjectGetDouble(0,base+"_ENTRY",OBJPROP_PRICE,0);
       double stop=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
-      UpdateRREntryVolumeLabel(RRBaseFromName(sp),entry,stop);
+      UpdateRREntryVolumeLabel(base,entry,stop);
       RefreshRRAlertLines();
+
+      // A completed SL drag must not leave the previous handle in the
+      // mouse-move state machine. Otherwise later HALF drags can keep
+      // routing movement to the SL handle instead of the clicked HALF.
+      if(id==CHARTEVENT_OBJECT_DRAG)
+      {
+         g_rr_selected_base="";
+         g_rr_dragging_half=false;
+         g_rr_last_stop_price=0.0;
+         g_rr_last_half_price=0.0;
+         g_rr_last_half_time=0;
+         ArrayResize(g_rr_group_objects,0);
+      }
       return;
    }
    if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
