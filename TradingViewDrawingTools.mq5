@@ -585,19 +585,21 @@ double CalculateRRVolume(double entry,double stop)
    if(risk_money<=0.0) return 0.0;
 
    ENUM_ORDER_TYPE order_type=(stop<entry ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
-   double one_lot_result=0.0;
-   if(!OrderCalcProfit(order_type,_Symbol,1.0,entry,stop,one_lot_result))
-   {
-      Print("DrawingTools: OrderCalcProfit failed. Error=",GetLastError());
-      return 0.0;
-   }
-   double loss_per_lot=MathAbs(one_lot_result);
-   if(loss_per_lot<=0.0) return 0.0;
-
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    double min_volume=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
    double max_volume=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
    if(step<=0.0 || min_volume<=0.0 || max_volume<=0.0) return 0.0;
+
+   // Use a broker-valid reference volume, then scale its estimated loss to one lot.
+   double reference_volume=min_volume;
+   double reference_result=0.0;
+   if(!OrderCalcProfit(order_type,_Symbol,reference_volume,entry,stop,reference_result))
+   {
+      Print("DrawingTools: OrderCalcProfit failed. Error=",GetLastError());
+      return 0.0;
+   }
+   double loss_per_lot=MathAbs(reference_result)/reference_volume;
+   if(loss_per_lot<=0.0) return 0.0;
 
    // Round down so the calculated volume does not exceed the selected risk.
    double raw_volume=risk_money/loss_per_lot;
@@ -746,7 +748,6 @@ void SyncRRGroupFromMaster(string master)
    ObjectMove(0,master,1,t2,stop);
    g_rr_last_stop_price=stop;
    double entry=ObjectGetDouble(0,base+"_ENTRY",OBJPROP_PRICE,0);
-   UpdateRREntryVolumeLabel(base,entry,stop);
    double risk=MathAbs(entry-stop);
    if(risk<=_Point*0.1) return;
    bool is_long=(stop<entry);
@@ -1183,7 +1184,13 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       }
       else
       {
-         if(g_rr_selected_base!="") RefreshRRAlertLines();
+         if(g_rr_selected_base!="")
+         {
+            double entry=ObjectGetDouble(0,g_rr_selected_base+"_ENTRY",OBJPROP_PRICE,0);
+            double stop=ObjectGetDouble(0,g_rr_selected_base+"_RISK",OBJPROP_PRICE,0);
+            UpdateRREntryVolumeLabel(g_rr_selected_base,entry,stop);
+            RefreshRRAlertLines();
+         }
          g_rr_selected_base="";
          g_rr_last_stop_price=0.0;
          g_rr_last_half_price=0.0;
@@ -1282,6 +1289,9 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       StringFind(sp,"TVRR_DIAG_")==0 && StringFind(sp,"_RISK")>0)
    {
       SyncRRGroupFromMaster(sp);
+      double entry=ObjectGetDouble(0,RRBaseFromName(sp)+"_ENTRY",OBJPROP_PRICE,0);
+      double stop=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
+      UpdateRREntryVolumeLabel(RRBaseFromName(sp),entry,stop);
       RefreshRRAlertLines();
       return;
    }
