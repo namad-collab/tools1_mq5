@@ -1297,6 +1297,9 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    {
       g_rr_selected_base=RRBaseFromName(sp);
       g_rr_dragging_half=(StringFind(sp,"_HALF")>0);
+      // The group-object cache is global; refresh it for the exact drawing
+      // the user clicked before applying HALF drag displacement.
+      CacheRRGroupObjects(g_rr_selected_base);
       if(g_rr_dragging_half)
       {
          g_rr_last_half_price=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
