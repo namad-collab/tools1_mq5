@@ -259,10 +259,10 @@ void CreateRRRectangle(string name,datetime t1,double p1,datetime t2,double p2,c
    if(!ObjectCreate(0,name,OBJ_RECTANGLE,0,t1,p1,t2,p2)) return;
    ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
    ObjectSetInteger(0,name,OBJPROP_STYLE,STYLE_SOLID);
-   ObjectSetInteger(0,name,OBJPROP_WIDTH,1);
+   ObjectSetInteger(0,name,OBJPROP_WIDTH,(selectable ? (int)MathMax(2,MathMin(5,InpRRLineWidth)) : 1));
    // Native MT5 rectangles do not support alpha transparency; no fill gives a truly clear interior.
    ObjectSetInteger(0,name,OBJPROP_FILL,false);
-   ObjectSetInteger(0,name,OBJPROP_BACK,true);
+   ObjectSetInteger(0,name,OBJPROP_BACK,!selectable);
    ObjectSetInteger(0,name,OBJPROP_SELECTABLE,selectable);
    ObjectSetInteger(0,name,OBJPROP_SELECTED,false);
    ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
@@ -310,6 +310,11 @@ void SyncRRGroupFromMaster(string master)
    if(risk<=_Point*0.1) return;
    bool is_long=(stop<entry);
    int levels=(int)MathMax(1,MathMin(50,InpRRLevels));
+   int group_width=(int)ObjectGetInteger(0,master,OBJPROP_WIDTH);
+   group_width=(int)MathMax(1,MathMin(5,group_width));
+   ObjectSetInteger(0,base+"_REWARD",OBJPROP_WIDTH,group_width);
+   ObjectSetInteger(0,base+"_ENTRY",OBJPROP_WIDTH,group_width);
+   ObjectSetInteger(0,base+"_SL",OBJPROP_WIDTH,group_width);
    MoveRRObject(base+"_ENTRY",t1,entry,t2,entry);
    MoveRRObject(base+"_SL",t1,stop,t2,stop);
    MoveRRObject(base+"_ENTRY_TXT",t2,entry,t2,entry);
@@ -320,6 +325,7 @@ void SyncRRGroupFromMaster(string master)
    {
       double tp=entry+(is_long?1.0:-1.0)*risk*level;
       string suffix="_TP"+IntegerToString(level);
+      ObjectSetInteger(0,base+suffix,OBJPROP_WIDTH,group_width);
       MoveRRObject(base+suffix,t1,tp,t2,tp);
       MoveRRObject(base+suffix+"_TXT",t2,tp,t2,tp);
    }
@@ -475,6 +481,7 @@ void OnDeinit(const int reason)
 {
    g_rr_active=false;
    g_rr_dragging=false;
+   ClearRRPreview();
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,g_mouse_move_original);
    // Restore both panes to their original heights when this indicator is removed/reinitialized.
    if(g_rsi_found) SetPaneHeight(g_rsi_window,g_rsi_original_height);
@@ -569,8 +576,8 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       g_rr_selected_base=RRBaseFromName(sp);
       return;
    }
-   if(id==CHARTEVENT_OBJECT_DRAG && StringFind(sp,"TVRR_DIAG_")==0 &&
-      StringFind(sp,"_RISK")>0)
+   if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
+      StringFind(sp,"TVRR_DIAG_")==0 && StringFind(sp,"_RISK")>0)
    {
       SyncRRGroupFromMaster(sp);
       return;
