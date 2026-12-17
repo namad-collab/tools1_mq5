@@ -82,6 +82,7 @@ string g_rr_alerted_lines[];
 // RR group bases already scheduled for full deletion. Names are unique per drawing.
 string g_rr_deleted_groups[];
 double g_rr_previous_bid=0.0;
+double g_rr_previous_ask=0.0;
 string g_rr_sound_queue[];
 bool g_rr_sound_timer_active=false;
 bool g_mouse_move_original=false;
@@ -593,13 +594,27 @@ double CalculateRRVolume(double entry,double stop)
    // Use a broker-valid reference volume, then scale its estimated loss to one lot.
    double reference_volume=min_volume;
    double reference_result=0.0;
-   if(!OrderCalcProfit(order_type,_Symbol,reference_volume,entry,stop,reference_result))
+   double loss_per_lot=0.0;
+   ResetLastError();
+   if(OrderCalcProfit(order_type,_Symbol,reference_volume,entry,stop,reference_result))
+      loss_per_lot=MathAbs(reference_result)/reference_volume;
+
+   // Fallback for symbols/brokers where OrderCalcProfit cannot calculate
+   // a hypothetical price range. Tick value is normally in deposit currency.
+   if(loss_per_lot<=0.0)
    {
-      Print("DrawingTools: OrderCalcProfit failed. Error=",GetLastError());
+      double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+      double tick_value=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE_LOSS);
+      if(tick_value<=0.0)
+         tick_value=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE);
+      if(tick_size>0.0 && tick_value>0.0)
+         loss_per_lot=(distance/tick_size)*tick_value;
+   }
+   if(loss_per_lot<=0.0)
+   {
+      Print("DrawingTools: Cannot calculate volume. Check symbol tick size/value and contract settings.");
       return 0.0;
    }
-   double loss_per_lot=MathAbs(reference_result)/reference_volume;
-   if(loss_per_lot<=0.0) return 0.0;
 
    // Round down so the calculated volume does not exceed the selected risk.
    double raw_volume=risk_money/loss_per_lot;
@@ -632,10 +647,12 @@ int RRGroupLevels(string base)
 void CheckRRAlerts()
 {
    double bid=SymbolInfoDouble(_Symbol,SYMBOL_BID);
-   if(bid<=0.0) return;
-   if(g_rr_previous_bid<=0.0)
+   double ask=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
+   if(bid<=0.0 || ask<=0.0) return;
+   if(g_rr_previous_bid<=0.0 || g_rr_previous_ask<=0.0)
    {
       g_rr_previous_bid=bid;
+      g_rr_previous_ask=ask;
       return;
    }
 
@@ -663,6 +680,9 @@ void CheckRRAlerts()
          double entry=g_rr_alert_groups[active_group].entry;
          double stop=g_rr_alert_groups[active_group].stop;
          bool is_buy=(stop<entry);
+         // Buy exits are triggered against Bid; sell exits against Ask.
+         double current_quote=(is_buy ? bid : ask);
+         double previous_quote=(is_buy ? g_rr_previous_bid : g_rr_previous_ask);
 
          for(int i=0;i<ArraySize(g_rr_alert_lines);i++)
          {
@@ -675,13 +695,13 @@ void CheckRRAlerts()
             bool crossed=false;
             if(level<0)
             {
-               crossed=is_buy ? (g_rr_previous_bid>price && bid<=price)
-                              : (g_rr_previous_bid<price && bid>=price);
+               crossed=is_buy ? (previous_quote>price && current_quote<=price)
+                              : (previous_quote<price && current_quote>=price);
             }
             else
             {
-               crossed=is_buy ? (g_rr_previous_bid<price && bid>=price)
-                              : (g_rr_previous_bid>price && bid<=price);
+               crossed=is_buy ? (previous_quote<price && current_quote>=price)
+                              : (previous_quote>price && current_quote<=price);
             }
             if(!crossed) continue;
 
@@ -696,6 +716,7 @@ void CheckRRAlerts()
       }
    }
    g_rr_previous_bid=bid;
+   g_rr_previous_ask=ask;
 }
 void CacheRRGroupObjects(string base)
 {
