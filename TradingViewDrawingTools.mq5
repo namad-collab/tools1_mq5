@@ -61,6 +61,7 @@ datetime g_rr_last_half_time=0;
 bool g_rr_dragging_half=false;
 string g_rr_group_objects[];
 string g_rr_alert_lines[];
+string g_rr_alert_groups[];
 string g_rr_alerted_lines[];
 double g_rr_previous_bid=0.0;
 string g_rr_sound_queue[];
@@ -376,6 +377,7 @@ int RRAlertLevel(string name)
 void RefreshRRAlertLines()
 {
    ArrayResize(g_rr_alert_lines,0);
+   ArrayResize(g_rr_alert_groups,0);
    int total=ObjectsTotal(0,-1,-1);
    for(int i=0;i<total;i++)
    {
@@ -385,6 +387,17 @@ void RefreshRRAlertLines()
       int n=ArraySize(g_rr_alert_lines);
       ArrayResize(g_rr_alert_lines,n+1);
       g_rr_alert_lines[n]=name;
+
+      string base=RRBaseFromName(name);
+      bool exists=false;
+      for(int j=0;j<ArraySize(g_rr_alert_groups);j++)
+         if(g_rr_alert_groups[j]==base) { exists=true; break; }
+      if(base!="" && !exists)
+      {
+         int g=ArraySize(g_rr_alert_groups);
+         ArrayResize(g_rr_alert_groups,g+1);
+         g_rr_alert_groups[g]=base;
+      }
    }
 }
 bool RRAlertAlreadyPlayed(string name)
@@ -447,12 +460,9 @@ void CheckRRAlerts()
       // for alerts. If distances tie, the newest generated group wins.
       string active_base="";
       double best_distance=DBL_MAX;
-      for(int i=0;i<ArraySize(g_rr_alert_lines);i++)
+      for(int i=0;i<ArraySize(g_rr_alert_groups);i++)
       {
-         string line_name=g_rr_alert_lines[i];
-         if(ObjectFind(0,line_name)<0) continue;
-         string base=RRBaseFromName(line_name);
-         if(base=="") continue;
+         string base=g_rr_alert_groups[i];
          string entry_name=base+"_ENTRY";
          if(ObjectFind(0,entry_name)<0) continue;
          double entry=ObjectGetDouble(0,entry_name,OBJPROP_PRICE,0);
@@ -858,6 +868,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    if(id==CHARTEVENT_MOUSE_MOVE && !g_rr_active)
    {
       bool left_down=((StringToInteger(sp)&1)!=0);
+      if(!left_down && g_rr_selected_base=="") return;
       if(left_down && g_rr_selected_base!="")
       {
          string handle=g_rr_selected_base+(g_rr_dragging_half?"_HALF":"_RISK");
