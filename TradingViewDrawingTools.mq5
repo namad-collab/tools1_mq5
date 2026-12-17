@@ -349,6 +349,7 @@ void DeleteRRGroup(string any_name)
    if(g_rr_cleanup) return;
    string base=RRBaseFromName(any_name);
    if(base=="") return;
+   if(g_rr_config_base==base) HideRRConfigPanel();
    g_rr_cleanup=true;
    ObjectsDeleteAll(0,base+"_");
    g_rr_cleanup=false;
@@ -930,6 +931,7 @@ void OnDeinit(const int reason)
    if(g_rr_sound_timer_active) EventKillTimer();
    g_rr_sound_timer_active=false;
    ArrayResize(g_rr_sound_queue,0);
+   HideRRConfigPanel();
    ClearRRPreview();
    SetRRChartLock(false);
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,g_mouse_move_original);
