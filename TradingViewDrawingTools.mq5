@@ -63,6 +63,8 @@ string g_rr_group_objects[];
 string g_rr_alert_lines[];
 string g_rr_alerted_lines[];
 double g_rr_previous_bid=0.0;
+string g_rr_sound_queue[];
+bool g_rr_sound_timer_active=false;
 bool g_mouse_move_original=false;
 bool g_mouse_scroll_original=true;
 bool g_mouse_scroll_locked=false;
@@ -100,6 +102,9 @@ input string InpSLAlertSound="alert.wav";
 input string InpTPAlertSound="alert.wav";
 input int InpSpecialTPNumber=3;
 input string InpSpecialTPAlertSound="expert.wav";
+input int InpTPAlertRepeats=2;
+input int InpSpecialTPAlertRepeats=5;
+input int InpAlertRepeatIntervalMs=650;
 
 input group "Indicator Panel Heights"
 input int InpRSIPanelHeight=130;
@@ -328,7 +333,7 @@ string RRBaseFromName(string name)
 {
    int cut=-1;
    string suffixes[6]={"_RISK","_REWARD","_ENTRY","_HALF","_SL","_TP"};
-   for(int i=0;i<5;i++)
+   for(int i=0;i<6;i++)
    {
       int p=StringFind(name,suffixes[i]);
       if(p>=0 && (cut<0 || p<cut)) cut=p;
@@ -394,6 +399,38 @@ void MarkRRAlertPlayed(string name)
    ArrayResize(g_rr_alerted_lines,n+1);
    g_rr_alerted_lines[n]=name;
 }
+void QueueRRSound(string sound_file,int repeats)
+{
+   if(sound_file=="" || repeats<=0) return;
+   int old_size=ArraySize(g_rr_sound_queue);
+   ArrayResize(g_rr_sound_queue,old_size+repeats);
+   for(int i=0;i<repeats;i++)
+      g_rr_sound_queue[old_size+i]=sound_file;
+
+   if(!g_rr_sound_timer_active && ArraySize(g_rr_sound_queue)>0)
+   {
+      PlaySound(g_rr_sound_queue[0]);
+      for(int i=1;i<ArraySize(g_rr_sound_queue);i++)
+         g_rr_sound_queue[i-1]=g_rr_sound_queue[i];
+      ArrayResize(g_rr_sound_queue,ArraySize(g_rr_sound_queue)-1);
+      g_rr_sound_timer_active=EventSetMillisecondTimer((int)MathMax(200,InpAlertRepeatIntervalMs));
+   }
+}
+void OnTimer()
+{
+   if(ArraySize(g_rr_sound_queue)>0)
+   {
+      PlaySound(g_rr_sound_queue[0]);
+      for(int i=1;i<ArraySize(g_rr_sound_queue);i++)
+         g_rr_sound_queue[i-1]=g_rr_sound_queue[i];
+      ArrayResize(g_rr_sound_queue,ArraySize(g_rr_sound_queue)-1);
+   }
+   if(ArraySize(g_rr_sound_queue)==0)
+   {
+      EventKillTimer();
+      g_rr_sound_timer_active=false;
+   }
+}
 void CheckRRAlerts()
 {
    double bid=SymbolInfoDouble(_Symbol,SYMBOL_BID);
@@ -403,23 +440,68 @@ void CheckRRAlerts()
       g_rr_previous_bid=bid;
       return;
    }
-   if(InpEnableRRAlerts)
+
+   if(InpEnableRRAlerts && ArraySize(g_rr_alert_lines)>0)
    {
+      // Only the RR tool whose ENTRY is closest to current price is active
+      // for alerts. If distances tie, the newest generated group wins.
+      string active_base="";
+      double best_distance=DBL_MAX;
       for(int i=0;i<ArraySize(g_rr_alert_lines);i++)
       {
-         string name=g_rr_alert_lines[i];
-         if(ObjectFind(0,name)<0) continue;
-         if(RRAlertAlreadyPlayed(name)) continue;
-         int level=RRAlertLevel(name);
-         double price=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
-         bool crossed=((g_rr_previous_bid<price && bid>=price) ||
-                       (g_rr_previous_bid>price && bid<=price));
-         if(!crossed) continue;
+         string line_name=g_rr_alert_lines[i];
+         if(ObjectFind(0,line_name)<0) continue;
+         string base=RRBaseFromName(line_name);
+         if(base=="") continue;
+         string entry_name=base+"_ENTRY";
+         if(ObjectFind(0,entry_name)<0) continue;
+         double entry=ObjectGetDouble(0,entry_name,OBJPROP_PRICE,0);
+         double distance=MathAbs(bid-entry);
+         if(distance<best_distance ||
+            (MathAbs(distance-best_distance)<=_Point*0.1 && base>active_base))
+         {
+            best_distance=distance;
+            active_base=base;
+         }
+      }
 
-         if(level<0) PlaySound(InpSLAlertSound);
-         else if(level==InpSpecialTPNumber) PlaySound(InpSpecialTPAlertSound);
-         else PlaySound(InpTPAlertSound);
-         MarkRRAlertPlayed(name);
+      if(active_base!="")
+      {
+         double entry=ObjectGetDouble(0,active_base+"_ENTRY",OBJPROP_PRICE,0);
+         double stop=ObjectGetDouble(0,active_base+"_RISK",OBJPROP_PRICE,0);
+         bool is_buy=(stop<entry);
+
+         for(int i=0;i<ArraySize(g_rr_alert_lines);i++)
+         {
+            string name=g_rr_alert_lines[i];
+            if(RRBaseFromName(name)!=active_base || ObjectFind(0,name)<0) continue;
+            if(RRAlertAlreadyPlayed(name)) continue;
+
+            int level=RRAlertLevel(name);
+            double price=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
+            bool crossed=false;
+            if(level<0)
+            {
+               // Stop is opposite to the profit direction.
+               crossed=is_buy ? (g_rr_previous_bid>price && bid<=price)
+                              : (g_rr_previous_bid<price && bid>=price);
+            }
+            else
+            {
+               // Buy targets break upward; sell targets break downward.
+               crossed=is_buy ? (g_rr_previous_bid<price && bid>=price)
+                              : (g_rr_previous_bid>price && bid<=price);
+            }
+            if(!crossed) continue;
+
+            if(level<0)
+               QueueRRSound(InpSLAlertSound,1);
+            else if(level==InpSpecialTPNumber)
+               QueueRRSound(InpSpecialTPAlertSound,(int)MathMax(1,InpSpecialTPAlertRepeats));
+            else
+               QueueRRSound(InpTPAlertSound,(int)MathMax(1,InpTPAlertRepeats));
+            MarkRRAlertPlayed(name);
+         }
       }
    }
    g_rr_previous_bid=bid;
@@ -503,7 +585,7 @@ void SyncRRGroupFromMaster(string master)
       MoveRRObject(base+suffix,t1,tp,t2,tp);
       MoveRRObject(base+suffix+"_TXT",t2,tp,t2,tp);
    }
-   ChartRedraw(0);
+   // Avoid forcing a full chart redraw on every mouse-move event.
 }
 
 void SyncRRGroupFromHalf(string half_line)
@@ -552,7 +634,7 @@ void SyncRRGroupFromHalf(string half_line)
 
    g_rr_last_half_price=current_price;
    g_rr_last_half_time=current_time;
-   ChartRedraw(0);
+   // The terminal redraws the chart after this event; no forced redraw here.
 }
 
 void UpdateRRPreview(datetime stop_time,double stop_price)
@@ -725,6 +807,9 @@ void OnDeinit(const int reason)
 {
    g_rr_active=false;
    g_rr_dragging=false;
+   if(g_rr_sound_timer_active) EventKillTimer();
+   g_rr_sound_timer_active=false;
+   ArrayResize(g_rr_sound_queue,0);
    ClearRRPreview();
    SetRRChartLock(false);
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,g_mouse_move_original);
