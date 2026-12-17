@@ -1093,7 +1093,12 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       HideRRConfigPanel();
       return;
    }
-   if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,"TVRR_DIAG_")==0)
+   // Only deletion of a group's primary control lines removes the whole RR group.
+   // TP lines and labels are also deleted during target-count changes; their
+   // delete events may arrive after the resize routine returns, so a temporary
+   // cleanup flag cannot reliably distinguish internal deletes.
+   if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,"TVRR_DIAG_")==0 &&
+      (EndsWith(sp,"_RISK") || EndsWith(sp,"_ENTRY")))
    {
       DeleteRRGroup(sp);
       return;
