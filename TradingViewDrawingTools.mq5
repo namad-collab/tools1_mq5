@@ -75,6 +75,8 @@ int g_rr_start_x=0, g_rr_start_y=0;
 datetime g_rr_entry_time=0;
 double g_rr_entry_price=0.0;
 int g_seq=0;
+string g_rr_config_base="";
+int g_rr_config_levels=3;
 
 int g_rsi_window=-1, g_macd_window=-1;
 int g_rsi_original_height=0, g_macd_original_height=0;
@@ -101,8 +103,8 @@ input group "Risk / Reward Alerts"
 input bool InpEnableRRAlerts=true;
 input string InpSLAlertSound="alert.wav";
 input string InpTPAlertSound="alert.wav";
-input int InpSpecialTPNumber=3;
 input string InpSpecialTPAlertSound="expert.wav";
+input int InpSLAlertRepeats=3;
 input int InpTPAlertRepeats=2;
 input int InpSpecialTPAlertRepeats=5;
 input int InpAlertRepeatIntervalMs=650;
@@ -412,6 +414,14 @@ void MarkRRAlertPlayed(string name)
    ArrayResize(g_rr_alerted_lines,n+1);
    g_rr_alerted_lines[n]=name;
 }
+bool PlayRRAlertSound(string sound_file)
+{
+   if(sound_file=="") return false;
+   bool ok=PlaySound(sound_file);
+   if(!ok) Print("DrawingTools RR alert: PlaySound failed for '",sound_file,
+                 "'. Check the file in MQL5\\Sounds or use a standard WAV filename.");
+   return ok;
+}
 void QueueRRSound(string sound_file,int repeats)
 {
    if(sound_file=="" || repeats<=0) return;
@@ -422,18 +432,25 @@ void QueueRRSound(string sound_file,int repeats)
 
    if(!g_rr_sound_timer_active && ArraySize(g_rr_sound_queue)>0)
    {
-      PlaySound(g_rr_sound_queue[0]);
+      PlayRRAlertSound(g_rr_sound_queue[0]);
       for(int i=1;i<ArraySize(g_rr_sound_queue);i++)
          g_rr_sound_queue[i-1]=g_rr_sound_queue[i];
       ArrayResize(g_rr_sound_queue,ArraySize(g_rr_sound_queue)-1);
       g_rr_sound_timer_active=EventSetMillisecondTimer((int)MathMax(200,InpAlertRepeatIntervalMs));
+      if(!g_rr_sound_timer_active)
+         g_rr_sound_timer_active=EventSetTimer(1);
+      if(!g_rr_sound_timer_active)
+      {
+         Print("DrawingTools RR alert: timer could not be started; remaining sound repeats cancelled.");
+         ArrayResize(g_rr_sound_queue,0);
+      }
    }
 }
 void OnTimer()
 {
    if(ArraySize(g_rr_sound_queue)>0)
    {
-      PlaySound(g_rr_sound_queue[0]);
+      PlayRRAlertSound(g_rr_sound_queue[0]);
       for(int i=1;i<ArraySize(g_rr_sound_queue);i++)
          g_rr_sound_queue[i-1]=g_rr_sound_queue[i];
       ArrayResize(g_rr_sound_queue,ArraySize(g_rr_sound_queue)-1);
@@ -443,6 +460,16 @@ void OnTimer()
       EventKillTimer();
       g_rr_sound_timer_active=false;
    }
+}
+int RRGroupLevels(string base)
+{
+   string entry_name=base+"_ENTRY";
+   if(ObjectFind(0,entry_name)<0) return (int)MathMax(1,MathMin(50,InpRRLevels));
+   string tip=ObjectGetString(0,entry_name,OBJPROP_TOOLTIP);
+   int pos=StringFind(tip,"RR_LEVELS=");
+   if(pos<0) return (int)MathMax(1,MathMin(50,InpRRLevels));
+   int count=(int)StringToInteger(StringSubstr(tip,pos+10));
+   return (int)MathMax(1,MathMin(50,count));
 }
 void CheckRRAlerts()
 {
@@ -505,8 +532,8 @@ void CheckRRAlerts()
             if(!crossed) continue;
 
             if(level<0)
-               QueueRRSound(InpSLAlertSound,1);
-            else if(level==InpSpecialTPNumber)
+               QueueRRSound(InpSLAlertSound,(int)MathMax(1,InpSLAlertRepeats));
+            else if(level==RRGroupLevels(active_base))
                QueueRRSound(InpSpecialTPAlertSound,(int)MathMax(1,InpSpecialTPAlertRepeats));
             else
                QueueRRSound(InpTPAlertSound,(int)MathMax(1,InpTPAlertRepeats));
@@ -570,7 +597,7 @@ void SyncRRGroupFromMaster(string master)
    double risk=MathAbs(entry-stop);
    if(risk<=_Point*0.1) return;
    bool is_long=(stop<entry);
-   int levels=(int)MathMax(1,MathMin(50,InpRRLevels));
+   int levels=RRGroupLevels(base);
    int group_width=(int)ObjectGetInteger(0,master,OBJPROP_WIDTH);
    group_width=(int)MathMax(1,MathMin(5,group_width));
    ObjectSetInteger(0,base+"_ENTRY",OBJPROP_WIDTH,group_width);
@@ -692,6 +719,87 @@ void ClearRRPreview()
 {
    ObjectsDeleteAll(0,"TVRR_PREVIEW_");
 }
+void CreateRRConfigButton(string name,string caption,int x,int width)
+{
+   if(ObjectFind(0,name)>=0) ObjectDelete(0,name);
+   if(!ObjectCreate(0,name,OBJ_BUTTON,0,0,0)) return;
+   ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,name,OBJPROP_XDISTANCE,x);
+   ObjectSetInteger(0,name,OBJPROP_YDISTANCE,28);
+   ObjectSetInteger(0,name,OBJPROP_XSIZE,width);
+   ObjectSetInteger(0,name,OBJPROP_YSIZE,22);
+   ObjectSetString(0,name,OBJPROP_TEXT,caption);
+   ObjectSetInteger(0,name,OBJPROP_FONTSIZE,9);
+   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
+   ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
+   ObjectSetInteger(0,name,OBJPROP_STATE,false);
+}
+void UpdateRRConfigPanel()
+{
+   if(g_rr_config_base=="") return;
+   if(ObjectFind(0,"TVRR_CFG_VALUE")>=0)
+      ObjectSetString(0,"TVRR_CFG_VALUE",OBJPROP_TEXT,IntegerToString(g_rr_config_levels));
+}
+void ShowRRConfigPanel(string base,int levels)
+{
+   g_rr_config_base=base;
+   g_rr_config_levels=(int)MathMax(1,MathMin(50,levels));
+   CreateRRConfigButton("TVRR_CFG_MINUS","-",10,24);
+   CreateRRConfigButton("TVRR_CFG_VALUE",IntegerToString(g_rr_config_levels),36,42);
+   CreateRRConfigButton("TVRR_CFG_PLUS","+",80,24);
+   CreateRRConfigButton("TVRR_CFG_APPLY","OK",108,38);
+   ChartRedraw(0);
+}
+void HideRRConfigPanel()
+{
+   ObjectDelete(0,"TVRR_CFG_MINUS");
+   ObjectDelete(0,"TVRR_CFG_VALUE");
+   ObjectDelete(0,"TVRR_CFG_PLUS");
+   ObjectDelete(0,"TVRR_CFG_APPLY");
+   g_rr_config_base="";
+   ChartRedraw(0);
+}
+void ApplyRRGroupLevels(string base,int levels)
+{
+   if(base=="" || ObjectFind(0,base+"_ENTRY")<0 || ObjectFind(0,base+"_RISK")<0) return;
+   levels=(int)MathMax(1,MathMin(50,levels));
+   string entry_name=base+"_ENTRY";
+   datetime t1=(datetime)ObjectGetInteger(0,entry_name,OBJPROP_TIME,0);
+   datetime t2=(datetime)ObjectGetInteger(0,entry_name,OBJPROP_TIME,1);
+   double entry=ObjectGetDouble(0,entry_name,OBJPROP_PRICE,0);
+   double stop=ObjectGetDouble(0,base+"_RISK",OBJPROP_PRICE,0);
+   double risk=MathAbs(entry-stop);
+   if(risk<=_Point*0.1) return;
+   bool is_buy=(stop<entry);
+   int width=(int)MathMax(1,MathMin(5,(int)ObjectGetInteger(0,entry_name,OBJPROP_WIDTH)));
+   for(int level=1;level<=50;level++)
+   {
+      string suffix="_TP"+IntegerToString(level);
+      string line=base+suffix;
+      string label=line+"_TXT";
+      if(level<=levels)
+      {
+         double tp=entry+(is_buy?1.0:-1.0)*risk*level;
+         if(ObjectFind(0,line)<0) CreateRRLine(line,t1,t2,tp,InpRewardColor,width,false);
+         else MoveRRObject(line,t1,tp,t2,tp);
+         if(ObjectFind(0,label)<0) CreateRRLabel(label,"TP"+IntegerToString(level),t2,tp,InpRewardColor);
+         else MoveRRObject(label,t2,tp,t2,tp);
+      }
+      else
+      {
+         ObjectDelete(0,line);
+         ObjectDelete(0,label);
+      }
+   }
+   double far_tp=entry+(is_buy?1.0:-1.0)*risk*levels;
+   MoveRRObject(base+"_REWARD",t1,far_tp,t2,far_tp);
+   if(InpRRShowBackground) MoveRRObject(base+"_REWARD_BG",t1,entry,t2,far_tp);
+   ObjectSetString(0,entry_name,OBJPROP_TOOLTIP,"RR_LEVELS="+IntegerToString(levels));
+   ArrayResize(g_rr_alerted_lines,0);
+   CacheRRGroupObjects(base);
+   RefreshRRAlertLines();
+   ChartRedraw(0);
+}
 void DrawRiskReward(datetime stop_time,double stop_price)
 {
    double risk=MathAbs(g_rr_entry_price-stop_price);
@@ -716,6 +824,7 @@ void DrawRiskReward(datetime stop_time,double stop_price)
    CreateRRLine(base+"_RISK",t1,t2,stop_price,InpRiskColor,width,true);
    CreateRRLine(base+"_REWARD",t1,t2,far_tp,InpRewardColor,width,false);
    CreateRRLine(base+"_ENTRY",t1,t2,g_rr_entry_price,InpEntryColor,width,false);
+   ObjectSetString(0,base+"_ENTRY",OBJPROP_TOOLTIP,"RR_LEVELS="+IntegerToString(levels));
    CreateRRLabel(base+"_ENTRY_TXT","ENTRY",t2,g_rr_entry_price,InpEntryColor);
    CreateRRLabel(base+"_SL_TXT","SL",t2,stop_price,InpRiskColor);
    double half_price=(g_rr_entry_price+stop_price)*0.5;
@@ -730,6 +839,7 @@ void DrawRiskReward(datetime stop_time,double stop_price)
    }
    CacheRRGroupObjects(base);
    RefreshRRAlertLines();
+   ShowRRConfigPanel(base,levels);
    ChartRedraw(0);
 }
 
@@ -956,6 +1066,24 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       int sub=0;
       if(ChartXYToTimePrice(0,(int)lp,(int)dp,sub,t,price))
          DrawHorizontal(t,price);
+      return;
+   }
+   if(id==CHARTEVENT_OBJECT_CLICK && sp=="TVRR_CFG_MINUS")
+   {
+      g_rr_config_levels=(int)MathMax(1,g_rr_config_levels-1);
+      UpdateRRConfigPanel();
+      return;
+   }
+   if(id==CHARTEVENT_OBJECT_CLICK && sp=="TVRR_CFG_PLUS")
+   {
+      g_rr_config_levels=(int)MathMin(50,g_rr_config_levels+1);
+      UpdateRRConfigPanel();
+      return;
+   }
+   if(id==CHARTEVENT_OBJECT_CLICK && sp=="TVRR_CFG_APPLY")
+   {
+      ApplyRRGroupLevels(g_rr_config_base,g_rr_config_levels);
+      HideRRConfigPanel();
       return;
    }
    if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,"TVRR_DIAG_")==0)
