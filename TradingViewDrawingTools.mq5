@@ -60,8 +60,24 @@ double g_rr_last_half_price=0.0;
 datetime g_rr_last_half_time=0;
 bool g_rr_dragging_half=false;
 string g_rr_group_objects[];
-string g_rr_alert_lines[];
-string g_rr_alert_groups[];
+struct RRAlertLineCache
+{
+   string name;
+   string base;
+   int level;
+   double price;
+};
+
+struct RRAlertGroupCache
+{
+   string base;
+   double entry;
+   double stop;
+   int levels;
+};
+
+RRAlertLineCache g_rr_alert_lines[];
+RRAlertGroupCache g_rr_alert_groups[];
 string g_rr_alerted_lines[];
 double g_rr_previous_bid=0.0;
 string g_rr_sound_queue[];
@@ -99,11 +115,27 @@ input color InpRewardBackgroundColor=C'190,235,200';
 input bool InpRRShowBackground=true;
 input ENUM_LINE_STYLE InpRRLineStyle=STYLE_SOLID;
 input int InpRRLineWidth=1;
+enum ENUM_RR_ALERT_SOUND
+{
+   RR_SOUND_ALERT,       // alert.wav
+   RR_SOUND_CONNECT,     // connect.wav
+   RR_SOUND_DISCONNECT,  // disconnect.wav
+   RR_SOUND_EMAIL,       // email.wav
+   RR_SOUND_EXPERT,      // expert.wav
+   RR_SOUND_NEWS,        // news.wav
+   RR_SOUND_OK,          // ok.wav
+   RR_SOUND_OK2,         // ok2.wav
+   RR_SOUND_REQUEST,     // request.wav
+   RR_SOUND_STOPS,       // stops.wav
+   RR_SOUND_TIMEOUT,     // timeout.wav
+   RR_SOUND_WAIT         // wait.wav
+};
+
 input group "Risk / Reward Alerts"
 input bool InpEnableRRAlerts=true;
-input string InpSLAlertSound="alert.wav";
-input string InpTPAlertSound="alert.wav";
-input string InpSpecialTPAlertSound="expert.wav";
+input ENUM_RR_ALERT_SOUND InpSLAlertSound=RR_SOUND_ALERT;
+input ENUM_RR_ALERT_SOUND InpTPAlertSound=RR_SOUND_ALERT;
+input ENUM_RR_ALERT_SOUND InpSpecialTPAlertSound=RR_SOUND_EXPERT;
 input int InpSLAlertRepeats=3;
 input int InpTPAlertRepeats=2;
 input int InpSpecialTPAlertRepeats=5;
@@ -377,30 +409,78 @@ int RRAlertLevel(string name)
    }
    return (int)StringToInteger(tail);
 }
+string RRAlertSoundFile(ENUM_RR_ALERT_SOUND sound)
+{
+   switch(sound)
+   {
+      case RR_SOUND_CONNECT:    return "connect.wav";
+      case RR_SOUND_DISCONNECT: return "disconnect.wav";
+      case RR_SOUND_EMAIL:      return "email.wav";
+      case RR_SOUND_EXPERT:     return "expert.wav";
+      case RR_SOUND_NEWS:       return "news.wav";
+      case RR_SOUND_OK:         return "ok.wav";
+      case RR_SOUND_OK2:        return "ok2.wav";
+      case RR_SOUND_REQUEST:    return "request.wav";
+      case RR_SOUND_STOPS:      return "stops.wav";
+      case RR_SOUND_TIMEOUT:    return "timeout.wav";
+      case RR_SOUND_WAIT:       return "wait.wav";
+      case RR_SOUND_ALERT:
+      default:                  return "alert.wav";
+   }
+}
+
+// This is the only full chart-object scan for alerts. It runs when RR
+// objects are created, changed, deleted, or their target count is applied.
 void RefreshRRAlertLines()
 {
    ArrayResize(g_rr_alert_lines,0);
    ArrayResize(g_rr_alert_groups,0);
+
    int total=ObjectsTotal(0,-1,-1);
    for(int i=0;i<total;i++)
    {
       string name=ObjectName(0,i,-1,-1);
       if(StringFind(name,"TVRR_DIAG_")!=0) continue;
-      if(RRAlertLevel(name)==0) continue;
-      int n=ArraySize(g_rr_alert_lines);
-      ArrayResize(g_rr_alert_lines,n+1);
-      g_rr_alert_lines[n]=name;
+
+      int level=RRAlertLevel(name);
+      if(level==0) continue;
 
       string base=RRBaseFromName(name);
-      bool exists=false;
+      if(base=="") continue;
+
+      int group_index=-1;
       for(int j=0;j<ArraySize(g_rr_alert_groups);j++)
-         if(g_rr_alert_groups[j]==base) { exists=true; break; }
-      if(base!="" && !exists)
       {
-         int g=ArraySize(g_rr_alert_groups);
-         ArrayResize(g_rr_alert_groups,g+1);
-         g_rr_alert_groups[g]=base;
+         if(g_rr_alert_groups[j].base==base)
+         {
+            group_index=j;
+            break;
+         }
       }
+
+      if(group_index<0)
+      {
+         string entry_name=base+"_ENTRY";
+         string stop_name=base+"_RISK";
+         if(ObjectFind(0,entry_name)<0 || ObjectFind(0,stop_name)<0) continue;
+
+         group_index=ArraySize(g_rr_alert_groups);
+         ArrayResize(g_rr_alert_groups,group_index+1);
+         g_rr_alert_groups[group_index].base=base;
+         g_rr_alert_groups[group_index].entry=ObjectGetDouble(0,entry_name,OBJPROP_PRICE,0);
+         g_rr_alert_groups[group_index].stop=ObjectGetDouble(0,stop_name,OBJPROP_PRICE,0);
+         g_rr_alert_groups[group_index].levels=RRGroupLevels(base);
+      }
+
+      // Hidden TP levels above the selected target count must not alert.
+      if(level>0 && level>g_rr_alert_groups[group_index].levels) continue;
+
+      int n=ArraySize(g_rr_alert_lines);
+      ArrayResize(g_rr_alert_lines,n+1);
+      g_rr_alert_lines[n].name=name;
+      g_rr_alert_lines[n].base=base;
+      g_rr_alert_lines[n].level=level;
+      g_rr_alert_lines[n].price=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
    }
 }
 bool RRAlertAlreadyPlayed(string name)
@@ -484,60 +564,56 @@ void CheckRRAlerts()
 
    if(InpEnableRRAlerts && ArraySize(g_rr_alert_lines)>0)
    {
-      // Only the RR tool whose ENTRY is closest to current price is active
-      // for alerts. If distances tie, the newest generated group wins.
-      string active_base="";
+      // Work only with cached values: no ObjectFind/ObjectGet calls and no
+      // chart-wide enumeration on every incoming price tick.
+      int active_group=-1;
       double best_distance=DBL_MAX;
       for(int i=0;i<ArraySize(g_rr_alert_groups);i++)
       {
-         string base=g_rr_alert_groups[i];
-         string entry_name=base+"_ENTRY";
-         if(ObjectFind(0,entry_name)<0) continue;
-         double entry=ObjectGetDouble(0,entry_name,OBJPROP_PRICE,0);
-         double distance=MathAbs(bid-entry);
+         double distance=MathAbs(bid-g_rr_alert_groups[i].entry);
+         string base=g_rr_alert_groups[i].base;
+         string active_base=(active_group>=0 ? g_rr_alert_groups[active_group].base : "");
          if(distance<best_distance ||
             (MathAbs(distance-best_distance)<=_Point*0.1 && base>active_base))
          {
             best_distance=distance;
-            active_base=base;
+            active_group=i;
          }
       }
 
-      if(active_base!="")
+      if(active_group>=0)
       {
-         double entry=ObjectGetDouble(0,active_base+"_ENTRY",OBJPROP_PRICE,0);
-         double stop=ObjectGetDouble(0,active_base+"_RISK",OBJPROP_PRICE,0);
+         double entry=g_rr_alert_groups[active_group].entry;
+         double stop=g_rr_alert_groups[active_group].stop;
          bool is_buy=(stop<entry);
 
          for(int i=0;i<ArraySize(g_rr_alert_lines);i++)
          {
-            string name=g_rr_alert_lines[i];
-            if(RRBaseFromName(name)!=active_base || ObjectFind(0,name)<0) continue;
+            if(g_rr_alert_lines[i].base!=g_rr_alert_groups[active_group].base) continue;
+            string name=g_rr_alert_lines[i].name;
             if(RRAlertAlreadyPlayed(name)) continue;
 
-            int level=RRAlertLevel(name);
-            double price=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
+            int level=g_rr_alert_lines[i].level;
+            double price=g_rr_alert_lines[i].price;
             bool crossed=false;
             if(level<0)
             {
-               // Stop is opposite to the profit direction.
                crossed=is_buy ? (g_rr_previous_bid>price && bid<=price)
                               : (g_rr_previous_bid<price && bid>=price);
             }
             else
             {
-               // Buy targets break upward; sell targets break downward.
                crossed=is_buy ? (g_rr_previous_bid<price && bid>=price)
                               : (g_rr_previous_bid>price && bid<=price);
             }
             if(!crossed) continue;
 
             if(level<0)
-               QueueRRSound(InpSLAlertSound,(int)MathMax(1,InpSLAlertRepeats));
-            else if(level==RRGroupLevels(active_base))
-               QueueRRSound(InpSpecialTPAlertSound,(int)MathMax(1,InpSpecialTPAlertRepeats));
+               QueueRRSound(RRAlertSoundFile(InpSLAlertSound),(int)MathMax(1,InpSLAlertRepeats));
+            else if(level==g_rr_alert_groups[active_group].levels)
+               QueueRRSound(RRAlertSoundFile(InpSpecialTPAlertSound),(int)MathMax(1,InpSpecialTPAlertRepeats));
             else
-               QueueRRSound(InpTPAlertSound,(int)MathMax(1,InpTPAlertRepeats));
+               QueueRRSound(RRAlertSoundFile(InpTPAlertSound),(int)MathMax(1,InpTPAlertRepeats));
             MarkRRAlertPlayed(name);
          }
       }
@@ -1028,6 +1104,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       }
       else
       {
+         if(g_rr_selected_base!="") RefreshRRAlertLines();
          g_rr_selected_base="";
          g_rr_last_stop_price=0.0;
          g_rr_last_half_price=0.0;
@@ -1092,7 +1169,12 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       HideRRConfigPanel();
       return;
    }
-   // RR groups are not deleted from asynchronous object-delete events.
+   // Deleting an RR object only rebuilds the alert cache; it never deletes siblings.
+   if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,"TVRR_DIAG_")==0)
+   {
+      RefreshRRAlertLines();
+      return;
+   }
    // Target resizing hides unused TP objects instead of deleting them.
    if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,PREFIX)==0 &&
       StringFind(sp,"_TXT")<0)
@@ -1119,6 +1201,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       StringFind(sp,"TVRR_DIAG_")==0 && StringFind(sp,"_RISK")>0)
    {
       SyncRRGroupFromMaster(sp);
+      RefreshRRAlertLines();
       return;
    }
    if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
@@ -1131,6 +1214,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       }
       else
          SyncRRGroupFromHalf(sp);
+      RefreshRRAlertLines();
       return;
    }
    if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
