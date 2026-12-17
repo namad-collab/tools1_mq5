@@ -773,10 +773,8 @@ void ApplyRRGroupLevels(string base,int levels)
    if(risk<=_Point*0.1) return;
    bool is_buy=(stop<entry);
    int width=(int)MathMax(1,MathMin(5,(int)ObjectGetInteger(0,entry_name,OBJPROP_WIDTH)));
-   // Suppress delete notifications while removing excess TP objects; otherwise
-   // the object-delete handler interprets a TP deletion as a request to delete
-   // the entire risk/reward group.
-   g_rr_cleanup=true;
+   // Keep TP objects allocated and hide unused levels instead of deleting them.
+   // This avoids asynchronous MT5 OBJECT_DELETE events during target resizing.
    for(int level=1;level<=50;level++)
    {
       string suffix="_TP"+IntegerToString(level);
@@ -789,14 +787,15 @@ void ApplyRRGroupLevels(string base,int levels)
          else MoveRRObject(line,t1,tp,t2,tp);
          if(ObjectFind(0,label)<0) CreateRRLabel(label,"TP"+IntegerToString(level),t2,tp,InpRewardColor);
          else MoveRRObject(label,t2,tp,t2,tp);
+         if(ObjectFind(0,line)>=0) ObjectSetInteger(0,line,OBJPROP_TIMEFRAMES,OBJ_ALL_PERIODS);
+         if(ObjectFind(0,label)>=0) ObjectSetInteger(0,label,OBJPROP_TIMEFRAMES,OBJ_ALL_PERIODS);
       }
       else
       {
-         ObjectDelete(0,line);
-         ObjectDelete(0,label);
+         if(ObjectFind(0,line)>=0) ObjectSetInteger(0,line,OBJPROP_TIMEFRAMES,0);
+         if(ObjectFind(0,label)>=0) ObjectSetInteger(0,label,OBJPROP_TIMEFRAMES,0);
       }
    }
-   g_rr_cleanup=false;
    double far_tp=entry+(is_buy?1.0:-1.0)*risk*levels;
    MoveRRObject(base+"_REWARD",t1,far_tp,t2,far_tp);
    if(InpRRShowBackground) MoveRRObject(base+"_REWARD_BG",t1,entry,t2,far_tp);
@@ -1093,16 +1092,8 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       HideRRConfigPanel();
       return;
    }
-   // Only deletion of a group's primary control lines removes the whole RR group.
-   // TP lines and labels are also deleted during target-count changes; their
-   // delete events may arrive after the resize routine returns, so a temporary
-   // cleanup flag cannot reliably distinguish internal deletes.
-   if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,"TVRR_DIAG_")==0 &&
-      (EndsWith(sp,"_RISK") || EndsWith(sp,"_ENTRY")))
-   {
-      DeleteRRGroup(sp);
-      return;
-   }
+   // RR groups are not deleted from asynchronous object-delete events.
+   // Target resizing hides unused TP objects instead of deleting them.
    if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,PREFIX)==0 &&
       StringFind(sp,"_TXT")<0)
    {
