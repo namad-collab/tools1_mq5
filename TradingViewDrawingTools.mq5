@@ -724,7 +724,7 @@ void CreateRRConfigButton(string name,string caption,int x,int width)
 {
    if(ObjectFind(0,name)>=0) ObjectDelete(0,name);
    if(!ObjectCreate(0,name,OBJ_BUTTON,0,0,0)) return;
-   ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_LEFT_LOWER);
    ObjectSetInteger(0,name,OBJPROP_XDISTANCE,x);
    ObjectSetInteger(0,name,OBJPROP_YDISTANCE,28);
    ObjectSetInteger(0,name,OBJPROP_XSIZE,width);
@@ -773,6 +773,10 @@ void ApplyRRGroupLevels(string base,int levels)
    if(risk<=_Point*0.1) return;
    bool is_buy=(stop<entry);
    int width=(int)MathMax(1,MathMin(5,(int)ObjectGetInteger(0,entry_name,OBJPROP_WIDTH)));
+   // Suppress delete notifications while removing excess TP objects; otherwise
+   // the object-delete handler interprets a TP deletion as a request to delete
+   // the entire risk/reward group.
+   g_rr_cleanup=true;
    for(int level=1;level<=50;level++)
    {
       string suffix="_TP"+IntegerToString(level);
@@ -792,6 +796,7 @@ void ApplyRRGroupLevels(string base,int levels)
          ObjectDelete(0,label);
       }
    }
+   g_rr_cleanup=false;
    double far_tp=entry+(is_buy?1.0:-1.0)*risk*levels;
    MoveRRObject(base+"_REWARD",t1,far_tp,t2,far_tp);
    if(InpRRShowBackground) MoveRRObject(base+"_REWARD_BG",t1,entry,t2,far_tp);
