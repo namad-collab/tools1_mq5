@@ -1172,7 +1172,8 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    // Deleting an RR object only rebuilds the alert cache; it never deletes siblings.
    if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,"TVRR_DIAG_")==0)
    {
-      RefreshRRAlertLines();
+      // Bulk group deletion already performs one refresh after cleanup.
+      if(!g_rr_cleanup) RefreshRRAlertLines();
       return;
    }
    // Target resizing hides unused TP objects instead of deleting them.
