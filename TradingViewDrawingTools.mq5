@@ -51,6 +51,12 @@ input int InpHigherWidth=2;
 
 string PREFIX="TVHLINE_DIAG_";
 bool g_active=false;
+bool g_rr_active=false;
+bool g_rr_dragging=false;
+bool g_mouse_move_original=false;
+int g_rr_start_x=0, g_rr_start_y=0;
+datetime g_rr_entry_time=0;
+double g_rr_entry_price=0.0;
 int g_seq=0;
 
 int g_rsi_window=-1, g_macd_window=-1;
@@ -62,6 +68,14 @@ input group "Keyboard Shortcuts"
 input string InpDrawKey="R";
 input string InpMACDKey="A";
 input string InpRSIKey="Z";
+input string InpRiskRewardKey="Q";
+
+input group "Risk / Reward"
+input int InpRRLevels=3;
+input color InpRiskColor=clrTomato;
+input color InpRewardColor=clrMediumSeaGreen;
+input color InpEntryColor=clrDodgerBlue;
+input int InpRRLineWidth=1;
 
 input group "Indicator Panel Heights"
 input int InpRSIPanelHeight=130;
@@ -206,6 +220,90 @@ int TFWidth(ENUM_TIMEFRAMES tf)
  }
  return (int)MathMax(1,MathMin(5,w));
 }
+void SetMouseMoveTracking(bool enabled)
+{
+   ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,(enabled || g_mouse_move_original));
+}
+bool ConvertXY(int x,int y,datetime &t,double &price)
+{
+   int sub=0;
+   return ChartXYToTimePrice(0,x,y,sub,t,price);
+}
+void CreateRRLine(string name,datetime t1,datetime t2,double price,color clr,int width)
+{
+   if(!ObjectCreate(0,name,OBJ_TREND,0,t1,price,t2,price)) return;
+   ObjectSetInteger(0,name,OBJPROP_RAY_RIGHT,false);
+   ObjectSetInteger(0,name,OBJPROP_RAY_LEFT,false);
+   ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
+   ObjectSetInteger(0,name,OBJPROP_WIDTH,width);
+   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
+   ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
+   ObjectSetInteger(0,name,OBJPROP_BACK,false);
+}
+void CreateRRLabel(string name,string caption,datetime t,double price,color clr)
+{
+   if(!ObjectCreate(0,name,OBJ_TEXT,0,t,price)) return;
+   ObjectSetString(0,name,OBJPROP_TEXT,caption);
+   ObjectSetString(0,name,OBJPROP_FONT,InpLabelFont);
+   ObjectSetInteger(0,name,OBJPROP_FONTSIZE,InpLabelFontSize);
+   ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
+   ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_LEFT);
+   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
+   ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
+}
+void CreateRRRectangle(string name,datetime t1,double p1,datetime t2,double p2,color clr)
+{
+   if(!ObjectCreate(0,name,OBJ_RECTANGLE,0,t1,p1,t2,p2)) return;
+   ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
+   ObjectSetInteger(0,name,OBJPROP_STYLE,STYLE_SOLID);
+   ObjectSetInteger(0,name,OBJPROP_WIDTH,1);
+   ObjectSetInteger(0,name,OBJPROP_FILL,true);
+   ObjectSetInteger(0,name,OBJPROP_BACK,true);
+   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
+   ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
+}
+void DrawRiskReward(datetime stop_time,double stop_price)
+{
+   double risk=MathAbs(g_rr_entry_price-stop_price);
+   if(risk<=_Point*0.1 || g_rr_entry_time<=0) return;
+   datetime t1=g_rr_entry_time, t2=stop_time;
+   if(t2<t1){ datetime tmp=t1; t1=t2; t2=tmp; }
+   if(t2==t1)
+   {
+      int sec=PeriodSeconds((ENUM_TIMEFRAMES)_Period); if(sec<=0)sec=60;
+      t2=t1+(datetime)(sec*10);
+   }
+   bool is_long=(stop_price<g_rr_entry_price);
+   double far_tp=g_rr_entry_price+(is_long?1.0:-1.0)*risk*(double)MathMax(1,MathMin(50,InpRRLevels));
+   g_seq++;
+   string base="TVRR_DIAG_"+IntegerToString((int)ChartID())+"_"+IntegerToString((int)TimeLocal())+"_"+IntegerToString(g_seq);
+   int width=(int)MathMax(1,MathMin(5,InpRRLineWidth));
+   CreateRRRectangle(base+"_RISK",t1,g_rr_entry_price,t2,stop_price,InpRiskColor);
+   CreateRRRectangle(base+"_REWARD",t1,g_rr_entry_price,t2,far_tp,InpRewardColor);
+   CreateRRLine(base+"_ENTRY",t1,t2,g_rr_entry_price,InpEntryColor,width);
+   CreateRRLine(base+"_SL",t1,t2,stop_price,InpRiskColor,width);
+   CreateRRLabel(base+"_ENTRY_TXT","ENTRY",t2,g_rr_entry_price,InpEntryColor);
+   CreateRRLabel(base+"_SL_TXT","SL",t2,stop_price,InpRiskColor);
+   int levels=(int)MathMax(1,MathMin(50,InpRRLevels));
+   for(int level=1; level<=levels; level++)
+   {
+      double tp=g_rr_entry_price+(is_long?1.0:-1.0)*risk*level;
+      string suffix="_TP"+IntegerToString(level);
+      CreateRRLine(base+suffix,t1,t2,tp,InpRewardColor,width);
+      CreateRRLabel(base+suffix+"_TXT","TP"+IntegerToString(level),t2,tp,InpRewardColor);
+   }
+   ChartRedraw(0);
+}
+void FinishRiskReward(int x,int y)
+{
+   if(!g_rr_dragging) return;
+   datetime stop_time; double stop_price;
+   if(ConvertXY(x,y,stop_time,stop_price)) DrawRiskReward(stop_time,stop_price);
+   g_rr_dragging=false;
+   g_rr_active=false;
+   SetMouseMoveTracking(false);
+   ChartRedraw(0);
+}
 void DrawHorizontal(datetime t,double price)
 {
  ENUM_TIMEFRAMES tf=(ENUM_TIMEFRAMES)_Period;
@@ -261,6 +359,7 @@ int OnInit()
 {
    // Enable object-deletion notifications so deleting a line also removes its paired text.
    ChartSetInteger(0,CHART_EVENT_OBJECT_DELETE,true);
+   g_mouse_move_original=(bool)ChartGetInteger(0,CHART_EVENT_MOUSE_MOVE);
    FindIndicatorWindows();
    HideRSI();
    HideMACD();
@@ -269,6 +368,9 @@ int OnInit()
 }
 void OnDeinit(const int reason)
 {
+   g_rr_active=false;
+   g_rr_dragging=false;
+   ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,g_mouse_move_original);
    // Restore both panes to their original heights when this indicator is removed/reinitialized.
    if(g_rsi_found) SetPaneHeight(g_rsi_window,g_rsi_original_height);
    if(g_macd_found) SetPaneHeight(g_macd_window,g_macd_original_height);
@@ -293,11 +395,40 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       ToggleRSI();
       return;
    }
+   // Start/stop the risk-reward drag tool. Mouse tracking is enabled only while armed.
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpRiskRewardKey))
+   {
+      g_rr_active=!g_rr_active;
+      g_rr_dragging=false;
+      SetMouseMoveTracking(g_rr_active);
+      ChartRedraw(0);
+      return;
+   }
    // Click the chart first to give it focus, then press the configured draw key.
    if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpDrawKey))
    {
       g_active=!g_active;
       ChartRedraw(0);
+      return;
+   }
+   if(id==CHARTEVENT_MOUSE_MOVE && g_rr_active)
+   {
+      int x=(int)lp, y=(int)dp;
+      bool left_down=((StringToInteger(sp)&1)!=0);
+      if(left_down)
+      {
+         if(!g_rr_dragging)
+         {
+            g_rr_start_x=x; g_rr_start_y=y;
+            if(ConvertXY(x,y,g_rr_entry_time,g_rr_entry_price)) g_rr_dragging=true;
+         }
+      }
+      else if(g_rr_dragging) FinishRiskReward(x,y);
+      return;
+   }
+   if(id==CHARTEVENT_CLICK && g_rr_active && g_rr_dragging)
+   {
+      FinishRiskReward((int)lp,(int)dp);
       return;
    }
    if(id==CHARTEVENT_CLICK && g_active)
