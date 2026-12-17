@@ -57,6 +57,7 @@ bool g_rr_cleanup=false;
 string g_rr_selected_base="";
 double g_rr_last_stop_price=0.0;
 double g_rr_last_half_price=0.0;
+datetime g_rr_last_half_time=0;
 bool g_rr_dragging_half=false;
 bool g_mouse_move_original=false;
 bool g_mouse_scroll_original=true;
@@ -406,14 +407,21 @@ void SyncRRGroupFromHalf(string half_line)
 {
    string base=RRBaseFromName(half_line);
    if(base=="" || ObjectFind(0,half_line)<0) return;
-   double current=ObjectGetDouble(0,half_line,OBJPROP_PRICE,0);
-   if(g_rr_last_half_price<=0.0)
+
+   double current_price=ObjectGetDouble(0,half_line,OBJPROP_PRICE,0);
+   datetime current_time=(datetime)ObjectGetInteger(0,half_line,OBJPROP_TIME,0);
+   if(g_rr_last_half_time<=0)
    {
-      g_rr_last_half_price=current;
+      g_rr_last_half_price=current_price;
+      g_rr_last_half_time=current_time;
       return;
    }
-   double delta=current-g_rr_last_half_price;
-   if(MathAbs(delta)<=_Point*0.1) return;
+
+   // HALF is the master handle: translate every sibling by the exact
+   // horizontal (time) and vertical (price) displacement of the dragged line.
+   long delta_seconds=(long)current_time-(long)g_rr_last_half_time;
+   double delta_price=current_price-g_rr_last_half_price;
+   if(delta_seconds==0 && MathAbs(delta_price)<=_Point*0.1) return;
 
    int total=ObjectsTotal(0,-1,-1);
    string prefix=base+"_";
@@ -422,6 +430,7 @@ void SyncRRGroupFromHalf(string half_line)
       string name=ObjectName(0,i,-1,-1);
       if(StringFind(name,prefix)!=0 || name==half_line) continue;
       if(ObjectFind(0,name)<0) continue;
+
       long type=ObjectGetInteger(0,name,OBJPROP_TYPE);
       datetime t1=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,0);
       double p1=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
@@ -432,9 +441,14 @@ void SyncRRGroupFromHalf(string half_line)
          t2=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,1);
          p2=ObjectGetDouble(0,name,OBJPROP_PRICE,1);
       }
-      MoveRRObject(name,t1,p1+delta,t2,p2+delta);
+
+      datetime moved_t1=(datetime)((long)t1+delta_seconds);
+      datetime moved_t2=(datetime)((long)t2+delta_seconds);
+      MoveRRObject(name,moved_t1,p1+delta_price,moved_t2,p2+delta_price);
    }
-   g_rr_last_half_price=current;
+
+   g_rr_last_half_price=current_price;
+   g_rr_last_half_time=current_time;
    ChartRedraw(0);
 }
 
@@ -677,7 +691,10 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
                g_rr_selected_base=base;
                g_rr_dragging_half=is_half;
                if(is_half)
+               {
                   g_rr_last_half_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
+                  g_rr_last_half_time=(datetime)ObjectGetInteger(0,candidate,OBJPROP_TIME,0);
+               }
                else
                   g_rr_last_stop_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
             }
@@ -691,6 +708,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
          g_rr_selected_base="";
          g_rr_last_stop_price=0.0;
          g_rr_last_half_price=0.0;
+         g_rr_last_half_time=0;
          g_rr_dragging_half=false;
       }
       return;
@@ -750,7 +768,10 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       g_rr_selected_base=RRBaseFromName(sp);
       g_rr_dragging_half=(StringFind(sp,"_HALF")>0);
       if(g_rr_dragging_half)
+      {
          g_rr_last_half_price=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
+         g_rr_last_half_time=(datetime)ObjectGetInteger(0,sp,OBJPROP_TIME,0);
+      }
       else
          g_rr_last_stop_price=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
       return;
@@ -764,8 +785,11 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
       StringFind(sp,"TVRR_DIAG_")==0 && StringFind(sp,"_HALF")>0)
    {
-      if(g_rr_last_half_price<=0.0)
+      if(g_rr_last_half_time<=0)
+      {
          g_rr_last_half_price=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
+         g_rr_last_half_time=(datetime)ObjectGetInteger(0,sp,OBJPROP_TIME,0);
+      }
       else
          SyncRRGroupFromHalf(sp);
       return;
