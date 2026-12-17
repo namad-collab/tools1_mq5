@@ -53,6 +53,8 @@ string PREFIX="TVHLINE_DIAG_";
 bool g_active=false;
 bool g_rr_active=false;
 bool g_rr_dragging=false;
+bool g_rr_cleanup=false;
+string g_rr_selected_base="";
 bool g_mouse_move_original=false;
 int g_rr_start_x=0, g_rr_start_y=0;
 datetime g_rr_entry_time=0;
@@ -229,14 +231,15 @@ bool ConvertXY(int x,int y,datetime &t,double &price)
    int sub=0;
    return ChartXYToTimePrice(0,x,y,sub,t,price);
 }
-void CreateRRLine(string name,datetime t1,datetime t2,double price,color clr,int width)
+void CreateRRLine(string name,datetime t1,datetime t2,double price,color clr,int width,bool selectable=false)
 {
    if(!ObjectCreate(0,name,OBJ_TREND,0,t1,price,t2,price)) return;
    ObjectSetInteger(0,name,OBJPROP_RAY_RIGHT,false);
    ObjectSetInteger(0,name,OBJPROP_RAY_LEFT,false);
    ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
    ObjectSetInteger(0,name,OBJPROP_WIDTH,width);
-   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
+   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,selectable);
+   ObjectSetInteger(0,name,OBJPROP_SELECTED,false);
    ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
    ObjectSetInteger(0,name,OBJPROP_BACK,false);
 }
@@ -251,45 +254,145 @@ void CreateRRLabel(string name,string caption,datetime t,double price,color clr)
    ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
    ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
 }
-void CreateRRRectangle(string name,datetime t1,double p1,datetime t2,double p2,color clr)
+void CreateRRRectangle(string name,datetime t1,double p1,datetime t2,double p2,color clr,bool selectable=false)
 {
    if(!ObjectCreate(0,name,OBJ_RECTANGLE,0,t1,p1,t2,p2)) return;
    ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
    ObjectSetInteger(0,name,OBJPROP_STYLE,STYLE_SOLID);
    ObjectSetInteger(0,name,OBJPROP_WIDTH,1);
-   ObjectSetInteger(0,name,OBJPROP_FILL,true);
+   // Native MT5 rectangles do not support alpha transparency; no fill gives a truly clear interior.
+   ObjectSetInteger(0,name,OBJPROP_FILL,false);
    ObjectSetInteger(0,name,OBJPROP_BACK,true);
-   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
+   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,selectable);
+   ObjectSetInteger(0,name,OBJPROP_SELECTED,false);
    ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
+}
+string RRBaseFromName(string name)
+{
+   int cut=-1;
+   string suffixes[5]={"_RISK","_REWARD","_ENTRY","_SL","_TP"};
+   for(int i=0;i<5;i++)
+   {
+      int p=StringFind(name,suffixes[i]);
+      if(p>=0 && (cut<0 || p<cut)) cut=p;
+   }
+   if(cut<0) return "";
+   return StringSubstr(name,0,cut);
+}
+void DeleteRRGroup(string any_name)
+{
+   if(g_rr_cleanup) return;
+   string base=RRBaseFromName(any_name);
+   if(base=="") return;
+   g_rr_cleanup=true;
+   ObjectsDeleteAll(0,base+"_");
+   g_rr_cleanup=false;
+   ChartRedraw(0);
+}
+void MoveRRObject(string name,datetime t1,double p1,datetime t2,double p2)
+{
+   if(ObjectFind(0,name)<0) return;
+   ObjectMove(0,name,0,t1,p1);
+   long type=ObjectGetInteger(0,name,OBJPROP_TYPE);
+   if(type==OBJ_TREND || type==OBJ_RECTANGLE)
+      ObjectMove(0,name,1,t2,p2);
+}
+void SyncRRGroupFromMaster(string master)
+{
+   string base=RRBaseFromName(master);
+   if(base=="") return;
+   if(ObjectFind(0,master)<0) return;
+   datetime t1=(datetime)ObjectGetInteger(0,master,OBJPROP_TIME,0);
+   datetime t2=(datetime)ObjectGetInteger(0,master,OBJPROP_TIME,1);
+   double entry=ObjectGetDouble(0,master,OBJPROP_PRICE,0);
+   double stop=ObjectGetDouble(0,master,OBJPROP_PRICE,1);
+   double risk=MathAbs(entry-stop);
+   if(risk<=_Point*0.1) return;
+   bool is_long=(stop<entry);
+   int levels=(int)MathMax(1,MathMin(50,InpRRLevels));
+   MoveRRObject(base+"_ENTRY",t1,entry,t2,entry);
+   MoveRRObject(base+"_SL",t1,stop,t2,stop);
+   MoveRRObject(base+"_ENTRY_TXT",t2,entry,t2,entry);
+   MoveRRObject(base+"_SL_TXT",t2,stop,t2,stop);
+   double far_tp=entry+(is_long?1.0:-1.0)*risk*levels;
+   MoveRRObject(base+"_REWARD",t1,entry,t2,far_tp);
+   for(int level=1;level<=levels;level++)
+   {
+      double tp=entry+(is_long?1.0:-1.0)*risk*level;
+      string suffix="_TP"+IntegerToString(level);
+      MoveRRObject(base+suffix,t1,tp,t2,tp);
+      MoveRRObject(base+suffix+"_TXT",t2,tp,t2,tp);
+   }
+   ChartRedraw(0);
+}
+void UpdateRRPreview(datetime stop_time,double stop_price)
+{
+   if(g_rr_entry_time<=0 || MathAbs(g_rr_entry_price-stop_price)<=_Point*0.1) return;
+   datetime t1=g_rr_entry_time,t2=stop_time;
+   if(t2<t1){datetime tmp=t1;t1=t2;t2=tmp;}
+   if(t1==t2)
+   {
+      int sec=PeriodSeconds((ENUM_TIMEFRAMES)_Period); if(sec<=0)sec=60;
+      t2=t1+(datetime)(sec*5);
+   }
+   bool is_long=(stop_price<g_rr_entry_price);
+   double risk=MathAbs(g_rr_entry_price-stop_price);
+   int levels=(int)MathMax(1,MathMin(50,InpRRLevels));
+   double far_tp=g_rr_entry_price+(is_long?1.0:-1.0)*risk*levels;
+   string p="TVRR_PREVIEW_";
+   if(ObjectFind(0,p+"RISK")<0)
+   {
+      CreateRRRectangle(p+"RISK",t1,g_rr_entry_price,t2,stop_price,InpRiskColor);
+      CreateRRRectangle(p+"REWARD",t1,g_rr_entry_price,t2,far_tp,InpRewardColor);
+      CreateRRLine(p+"ENTRY",t1,t2,g_rr_entry_price,InpEntryColor,InpRRLineWidth);
+      CreateRRLine(p+"SL",t1,t2,stop_price,InpRiskColor,InpRRLineWidth);
+   }
+   MoveRRObject(p+"RISK",t1,g_rr_entry_price,t2,stop_price);
+   MoveRRObject(p+"REWARD",t1,g_rr_entry_price,t2,far_tp);
+   MoveRRObject(p+"ENTRY",t1,g_rr_entry_price,t2,g_rr_entry_price);
+   MoveRRObject(p+"SL",t1,stop_price,t2,stop_price);
+   for(int level=1;level<=levels;level++)
+   {
+      double tp=g_rr_entry_price+(is_long?1.0:-1.0)*risk*level;
+      string name=p+"TP"+IntegerToString(level);
+      if(ObjectFind(0,name)<0) CreateRRLine(name,t1,t2,tp,InpRewardColor,InpRRLineWidth);
+      MoveRRObject(name,t1,tp,t2,tp);
+   }
+   ChartRedraw(0);
+}
+void ClearRRPreview()
+{
+   ObjectsDeleteAll(0,"TVRR_PREVIEW_");
 }
 void DrawRiskReward(datetime stop_time,double stop_price)
 {
    double risk=MathAbs(g_rr_entry_price-stop_price);
    if(risk<=_Point*0.1 || g_rr_entry_time<=0) return;
-   datetime t1=g_rr_entry_time, t2=stop_time;
-   if(t2<t1){ datetime tmp=t1; t1=t2; t2=tmp; }
+   datetime t1=g_rr_entry_time,t2=stop_time;
+   if(t2<t1){datetime tmp=t1;t1=t2;t2=tmp;}
    if(t2==t1)
    {
       int sec=PeriodSeconds((ENUM_TIMEFRAMES)_Period); if(sec<=0)sec=60;
       t2=t1+(datetime)(sec*10);
    }
    bool is_long=(stop_price<g_rr_entry_price);
-   double far_tp=g_rr_entry_price+(is_long?1.0:-1.0)*risk*(double)MathMax(1,MathMin(50,InpRRLevels));
+   int levels=(int)MathMax(1,MathMin(50,InpRRLevels));
+   double far_tp=g_rr_entry_price+(is_long?1.0:-1.0)*risk*levels;
    g_seq++;
    string base="TVRR_DIAG_"+IntegerToString((int)ChartID())+"_"+IntegerToString((int)TimeLocal())+"_"+IntegerToString(g_seq);
    int width=(int)MathMax(1,MathMin(5,InpRRLineWidth));
-   CreateRRRectangle(base+"_RISK",t1,g_rr_entry_price,t2,stop_price,InpRiskColor);
-   CreateRRRectangle(base+"_REWARD",t1,g_rr_entry_price,t2,far_tp,InpRewardColor);
-   CreateRRLine(base+"_ENTRY",t1,t2,g_rr_entry_price,InpEntryColor,width);
-   CreateRRLine(base+"_SL",t1,t2,stop_price,InpRiskColor,width);
+   // The risk rectangle is the single master handle for moving, resizing and deleting the whole group.
+   CreateRRRectangle(base+"_RISK",t1,g_rr_entry_price,t2,stop_price,InpRiskColor,true);
+   CreateRRRectangle(base+"_REWARD",t1,g_rr_entry_price,t2,far_tp,InpRewardColor,false);
+   CreateRRLine(base+"_ENTRY",t1,t2,g_rr_entry_price,InpEntryColor,width,false);
+   CreateRRLine(base+"_SL",t1,t2,stop_price,InpRiskColor,width,false);
    CreateRRLabel(base+"_ENTRY_TXT","ENTRY",t2,g_rr_entry_price,InpEntryColor);
    CreateRRLabel(base+"_SL_TXT","SL",t2,stop_price,InpRiskColor);
-   int levels=(int)MathMax(1,MathMin(50,InpRRLevels));
-   for(int level=1; level<=levels; level++)
+   for(int level=1;level<=levels;level++)
    {
       double tp=g_rr_entry_price+(is_long?1.0:-1.0)*risk*level;
       string suffix="_TP"+IntegerToString(level);
-      CreateRRLine(base+suffix,t1,t2,tp,InpRewardColor,width);
+      CreateRRLine(base+suffix,t1,t2,tp,InpRewardColor,width,false);
       CreateRRLabel(base+suffix+"_TXT","TP"+IntegerToString(level),t2,tp,InpRewardColor);
    }
    ChartRedraw(0);
@@ -298,7 +401,9 @@ void FinishRiskReward(int x,int y)
 {
    if(!g_rr_dragging) return;
    datetime stop_time; double stop_price;
-   if(ConvertXY(x,y,stop_time,stop_price)) DrawRiskReward(stop_time,stop_price);
+   if(ConvertXY(x,y,stop_time,stop_price))
+      DrawRiskReward(stop_time,stop_price);
+   ClearRRPreview();
    g_rr_dragging=false;
    g_rr_active=false;
    SetMouseMoveTracking(false);
@@ -420,7 +525,13 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
          if(!g_rr_dragging)
          {
             g_rr_start_x=x; g_rr_start_y=y;
-            if(ConvertXY(x,y,g_rr_entry_time,g_rr_entry_price)) g_rr_dragging=true;
+            if(ConvertXY(x,y,g_rr_entry_time,g_rr_entry_price))
+               g_rr_dragging=true;
+         }
+         if(g_rr_dragging)
+         {
+            datetime st; double spx;
+            if(ConvertXY(x,y,st,spx)) UpdateRRPreview(st,spx);
          }
       }
       else if(g_rr_dragging) FinishRiskReward(x,y);
@@ -440,11 +551,28 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
          DrawHorizontal(t,price);
       return;
    }
+   if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,"TVRR_DIAG_")==0)
+   {
+      DeleteRRGroup(sp);
+      return;
+   }
    if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,PREFIX)==0 &&
       StringFind(sp,"_TXT")<0)
    {
       ObjectDelete(0,sp+"_TXT");
       ChartRedraw(0);
+      return;
+   }
+   if(id==CHARTEVENT_OBJECT_CLICK && StringFind(sp,"TVRR_DIAG_")==0 &&
+      StringFind(sp,"_RISK")>0)
+   {
+      g_rr_selected_base=RRBaseFromName(sp);
+      return;
+   }
+   if(id==CHARTEVENT_OBJECT_DRAG && StringFind(sp,"TVRR_DIAG_")==0 &&
+      StringFind(sp,"_RISK")>0)
+   {
+      SyncRRGroupFromMaster(sp);
       return;
    }
    if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
