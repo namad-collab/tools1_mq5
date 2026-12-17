@@ -58,6 +58,8 @@ string g_rr_selected_base="";
 bool g_mouse_move_original=false;
 bool g_mouse_scroll_original=true;
 bool g_mouse_scroll_locked=false;
+bool g_keyboard_control_original=true;
+bool g_keyboard_control_locked=false;
 int g_rr_start_x=0, g_rr_start_y=0;
 datetime g_rr_entry_time=0;
 double g_rr_entry_price=0.0;
@@ -237,12 +239,28 @@ void SetRRChartLock(bool locked)
          g_mouse_scroll_original=(bool)ChartGetInteger(0,CHART_MOUSE_SCROLL);
          g_mouse_scroll_locked=true;
       }
+      if(!g_keyboard_control_locked)
+      {
+         g_keyboard_control_original=(bool)ChartGetInteger(0,CHART_KEYBOARD_CONTROL);
+         g_keyboard_control_locked=true;
+      }
+      // Re-apply while the tool is armed so another chart program cannot
+      // silently re-enable native chart panning during the drawing gesture.
       ChartSetInteger(0,CHART_MOUSE_SCROLL,false);
+      ChartSetInteger(0,CHART_KEYBOARD_CONTROL,false);
    }
-   else if(g_mouse_scroll_locked)
+   else
    {
-      ChartSetInteger(0,CHART_MOUSE_SCROLL,g_mouse_scroll_original);
-      g_mouse_scroll_locked=false;
+      if(g_mouse_scroll_locked)
+      {
+         ChartSetInteger(0,CHART_MOUSE_SCROLL,g_mouse_scroll_original);
+         g_mouse_scroll_locked=false;
+      }
+      if(g_keyboard_control_locked)
+      {
+         ChartSetInteger(0,CHART_KEYBOARD_CONTROL,g_keyboard_control_original);
+         g_keyboard_control_locked=false;
+      }
    }
 }
 bool ConvertXY(int x,int y,datetime &t,double &price)
@@ -548,6 +566,8 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    }
    if(id==CHARTEVENT_MOUSE_MOVE && g_rr_active)
    {
+      // Keep native chart panning disabled throughout the complete drag.
+      SetRRChartLock(true);
       int x=(int)lp, y=(int)dp;
       bool left_down=((StringToInteger(sp)&1)!=0);
       if(left_down)
