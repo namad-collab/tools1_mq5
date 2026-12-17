@@ -79,6 +79,8 @@ struct RRAlertGroupCache
 RRAlertLineCache g_rr_alert_lines[];
 RRAlertGroupCache g_rr_alert_groups[];
 string g_rr_alerted_lines[];
+// RR group bases already scheduled for full deletion. Names are unique per drawing.
+string g_rr_deleted_groups[];
 double g_rr_previous_bid=0.0;
 string g_rr_sound_queue[];
 bool g_rr_sound_timer_active=false;
@@ -376,11 +378,22 @@ string RRBaseFromName(string name)
    if(cut<0) return "";
    return StringSubstr(name,0,cut);
 }
+bool RRGroupDeletionStarted(string base)
+{
+   for(int i=0;i<ArraySize(g_rr_deleted_groups);i++)
+      if(g_rr_deleted_groups[i]==base) return true;
+   return false;
+}
 void DeleteRRGroup(string any_name)
 {
    if(g_rr_cleanup) return;
    string base=RRBaseFromName(any_name);
-   if(base=="") return;
+   if(base=="" || RRGroupDeletionStarted(base)) return;
+
+   int n=ArraySize(g_rr_deleted_groups);
+   ArrayResize(g_rr_deleted_groups,n+1);
+   g_rr_deleted_groups[n]=base;
+
    if(g_rr_config_base==base) HideRRConfigPanel();
    g_rr_cleanup=true;
    ObjectsDeleteAll(0,base+"_");
@@ -1172,8 +1185,9 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    // Deleting an RR object only rebuilds the alert cache; it never deletes siblings.
    if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,"TVRR_DIAG_")==0)
    {
-      // Bulk group deletion already performs one refresh after cleanup.
-      if(!g_rr_cleanup) RefreshRRAlertLines();
+      // A manually deleted RR component removes its complete drawing group.
+      // Programmatic bulk deletion is guarded and cannot recursively restart.
+      if(!g_rr_cleanup) DeleteRRGroup(sp);
       return;
    }
    // Target resizing hides unused TP objects instead of deleting them.
