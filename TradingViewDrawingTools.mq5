@@ -56,6 +56,8 @@ bool g_rr_dragging=false;
 bool g_rr_cleanup=false;
 string g_rr_selected_base="";
 bool g_mouse_move_original=false;
+bool g_mouse_scroll_original=true;
+bool g_mouse_scroll_locked=false;
 int g_rr_start_x=0, g_rr_start_y=0;
 datetime g_rr_entry_time=0;
 double g_rr_entry_price=0.0;
@@ -225,6 +227,23 @@ int TFWidth(ENUM_TIMEFRAMES tf)
 void SetMouseMoveTracking(bool enabled)
 {
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,(enabled || g_mouse_move_original));
+}
+void SetRRChartLock(bool locked)
+{
+   if(locked)
+   {
+      if(!g_mouse_scroll_locked)
+      {
+         g_mouse_scroll_original=(bool)ChartGetInteger(0,CHART_MOUSE_SCROLL);
+         g_mouse_scroll_locked=true;
+      }
+      ChartSetInteger(0,CHART_MOUSE_SCROLL,false);
+   }
+   else if(g_mouse_scroll_locked)
+   {
+      ChartSetInteger(0,CHART_MOUSE_SCROLL,g_mouse_scroll_original);
+      g_mouse_scroll_locked=false;
+   }
 }
 bool ConvertXY(int x,int y,datetime &t,double &price)
 {
@@ -413,6 +432,7 @@ void FinishRiskReward(int x,int y)
    g_rr_dragging=false;
    g_rr_active=false;
    SetMouseMoveTracking(false);
+   SetRRChartLock(false);
    ChartRedraw(0);
 }
 void DrawHorizontal(datetime t,double price)
@@ -471,6 +491,7 @@ int OnInit()
    // Enable object-deletion notifications so deleting a line also removes its paired text.
    ChartSetInteger(0,CHART_EVENT_OBJECT_DELETE,true);
    g_mouse_move_original=(bool)ChartGetInteger(0,CHART_EVENT_MOUSE_MOVE);
+   g_mouse_scroll_original=(bool)ChartGetInteger(0,CHART_MOUSE_SCROLL);
    FindIndicatorWindows();
    HideRSI();
    HideMACD();
@@ -482,6 +503,7 @@ void OnDeinit(const int reason)
    g_rr_active=false;
    g_rr_dragging=false;
    ClearRRPreview();
+   SetRRChartLock(false);
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,g_mouse_move_original);
    // Restore both panes to their original heights when this indicator is removed/reinitialized.
    if(g_rsi_found) SetPaneHeight(g_rsi_window,g_rsi_original_height);
@@ -513,6 +535,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       g_rr_active=!g_rr_active;
       g_rr_dragging=false;
       SetMouseMoveTracking(g_rr_active);
+      SetRRChartLock(g_rr_active);
       ChartRedraw(0);
       return;
    }
