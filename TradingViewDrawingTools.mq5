@@ -649,18 +649,44 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       ChartRedraw(0);
       return;
    }
-   if(id==CHARTEVENT_MOUSE_MOVE && !g_rr_active && g_rr_selected_base!="")
+   if(id==CHARTEVENT_MOUSE_MOVE && !g_rr_active)
    {
-      int mx=(int)lp, my=(int)dp;
       bool left_down=((StringToInteger(sp)&1)!=0);
-      string master=g_rr_selected_base+(g_rr_dragging_half?"_HALF":"_RISK");
-      if(left_down && ObjectFind(0,master)>=0 &&
-         (bool)ObjectGetInteger(0,master,OBJPROP_SELECTED))
+      if(left_down)
       {
-         if(g_rr_dragging_half) SyncRRGroupFromHalf(master);
-         else SyncRRGroupFromMaster(master);
+         // Detect the selected group handle directly during the gesture.
+         // Do not depend on OBJECT_CLICK, which can arrive only after release
+         // on some MT5 builds and would prevent live group movement.
+         int total=ObjectsTotal(0,-1,-1);
+         for(int i=total-1;i>=0;i--)
+         {
+            string candidate=ObjectName(0,i,-1,-1);
+            if(StringFind(candidate,"TVRR_DIAG_")!=0) continue;
+            int len=StringLen(candidate);
+            bool is_half=(len>=5 && StringSubstr(candidate,len-5)=="_HALF");
+            bool is_risk=(len>=5 && StringSubstr(candidate,len-5)=="_RISK");
+            if(!is_half && !is_risk) continue;
+            if(!(bool)ObjectGetInteger(0,candidate,OBJPROP_SELECTED)) continue;
+
+            string base=RRBaseFromName(candidate);
+            if(base=="") continue;
+            bool same=(base==g_rr_selected_base &&
+                       is_half==g_rr_dragging_half);
+            if(!same)
+            {
+               g_rr_selected_base=base;
+               g_rr_dragging_half=is_half;
+               if(is_half)
+                  g_rr_last_half_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
+               else
+                  g_rr_last_stop_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
+            }
+            if(is_half) SyncRRGroupFromHalf(candidate);
+            else SyncRRGroupFromMaster(candidate);
+            break;
+         }
       }
-      else if(!left_down)
+      else
       {
          g_rr_selected_base="";
          g_rr_last_stop_price=0.0;
