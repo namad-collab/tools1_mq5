@@ -55,6 +55,7 @@ bool g_rr_active=false;
 bool g_rr_dragging=false;
 bool g_rr_cleanup=false;
 string g_rr_selected_base="";
+double g_rr_last_stop_price=0.0;
 bool g_mouse_move_original=false;
 bool g_mouse_scroll_original=true;
 bool g_mouse_scroll_locked=false;
@@ -81,8 +82,8 @@ input int InpRRLevels=3;
 input color InpRiskColor=clrTomato;
 input color InpRewardColor=clrMediumSeaGreen;
 input color InpEntryColor=clrDodgerBlue;
-input color InpRiskBackgroundColor=clrMistyRose;
-input color InpRewardBackgroundColor=clrHoneydew;
+input color InpRiskBackgroundColor=C'255,220,220';
+input color InpRewardBackgroundColor=C'211,242,220';
 input bool InpRRShowBackground=true;
 input ENUM_LINE_STYLE InpRRLineStyle=STYLE_SOLID;
 input int InpRRLineWidth=1;
@@ -347,8 +348,26 @@ void SyncRRGroupFromMaster(string master)
    if(ObjectFind(0,master)<0) return;
    datetime t1=(datetime)ObjectGetInteger(0,master,OBJPROP_TIME,0);
    datetime t2=(datetime)ObjectGetInteger(0,master,OBJPROP_TIME,1);
-   double stop=ObjectGetDouble(0,master,OBJPROP_PRICE,0);
+   double p0=ObjectGetDouble(0,master,OBJPROP_PRICE,0);
+   double p1=ObjectGetDouble(0,master,OBJPROP_PRICE,1);
+   double stop=p0;
+   double tol=_Point*0.1;
+   // Keep the master SL edge perfectly horizontal. If one endpoint was
+   // dragged, use that endpoint; if the whole line moved, use its new level.
+   if(g_rr_last_stop_price>0.0)
+   {
+      bool p0_changed=(MathAbs(p0-g_rr_last_stop_price)>tol);
+      bool p1_changed=(MathAbs(p1-g_rr_last_stop_price)>tol);
+      if(p0_changed && !p1_changed) stop=p0;
+      else if(p1_changed && !p0_changed) stop=p1;
+      else if(p0_changed && p1_changed) stop=(p0+p1)*0.5;
+      else stop=g_rr_last_stop_price;
+   }
+   else stop=(p0+p1)*0.5;
    if(t2<t1){datetime tmp=t1;t1=t2;t2=tmp;}
+   ObjectMove(0,master,0,t1,stop);
+   ObjectMove(0,master,1,t2,stop);
+   g_rr_last_stop_price=stop;
    double entry=ObjectGetDouble(0,base+"_ENTRY",OBJPROP_PRICE,0);
    double risk=MathAbs(entry-stop);
    if(risk<=_Point*0.1) return;
@@ -595,7 +614,10 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
          (bool)ObjectGetInteger(0,master,OBJPROP_SELECTED))
          SyncRRGroupFromMaster(master);
       else if(!left_down)
+      {
          g_rr_selected_base="";
+         g_rr_last_stop_price=0.0;
+      }
       return;
    }
    if(id==CHARTEVENT_MOUSE_MOVE && g_rr_active)
@@ -651,6 +673,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       StringFind(sp,"_RISK")>0)
    {
       g_rr_selected_base=RRBaseFromName(sp);
+      g_rr_last_stop_price=ObjectGetDouble(0,sp,OBJPROP_PRICE,0);
       return;
    }
    if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
