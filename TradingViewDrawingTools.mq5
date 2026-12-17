@@ -59,6 +59,10 @@ double g_rr_last_stop_price=0.0;
 double g_rr_last_half_price=0.0;
 datetime g_rr_last_half_time=0;
 bool g_rr_dragging_half=false;
+string g_rr_group_objects[];
+string g_rr_alert_lines[];
+string g_rr_alerted_lines[];
+double g_rr_previous_bid=0.0;
 bool g_mouse_move_original=false;
 bool g_mouse_scroll_original=true;
 bool g_mouse_scroll_locked=false;
@@ -90,6 +94,12 @@ input color InpRewardBackgroundColor=C'190,235,200';
 input bool InpRRShowBackground=true;
 input ENUM_LINE_STYLE InpRRLineStyle=STYLE_SOLID;
 input int InpRRLineWidth=1;
+input group "Risk / Reward Alerts"
+input bool InpEnableRRAlerts=true;
+input string InpSLAlertSound="alert.wav";
+input string InpTPAlertSound="alert.wav";
+input int InpSpecialTPNumber=3;
+input string InpSpecialTPAlertSound="expert.wav";
 
 input group "Indicator Panel Heights"
 input int InpRSIPanelHeight=130;
@@ -334,7 +344,100 @@ void DeleteRRGroup(string any_name)
    g_rr_cleanup=true;
    ObjectsDeleteAll(0,base+"_");
    g_rr_cleanup=false;
+   RefreshRRAlertLines();
    ChartRedraw(0);
+}
+
+bool EndsWith(string value,string suffix)
+{
+   int lv=StringLen(value), ls=StringLen(suffix);
+   if(lv<ls) return false;
+   return (StringSubstr(value,lv-ls)==suffix);
+}
+int RRAlertLevel(string name)
+{
+   if(EndsWith(name,"_RISK")) return -1;
+   int pos=StringFind(name,"_TP");
+   if(pos<0) return 0;
+   string tail=StringSubstr(name,pos+3);
+   if(StringLen(tail)<1) return 0;
+   for(int i=0;i<StringLen(tail);i++)
+   {
+      ushort ch=StringGetCharacter(tail,i);
+      if(ch<'0' || ch>'9') return 0;
+   }
+   return (int)StringToInteger(tail);
+}
+void RefreshRRAlertLines()
+{
+   ArrayResize(g_rr_alert_lines,0);
+   int total=ObjectsTotal(0,-1,-1);
+   for(int i=0;i<total;i++)
+   {
+      string name=ObjectName(0,i,-1,-1);
+      if(StringFind(name,"TVRR_DIAG_")!=0) continue;
+      if(RRAlertLevel(name)==0) continue;
+      int n=ArraySize(g_rr_alert_lines);
+      ArrayResize(g_rr_alert_lines,n+1);
+      g_rr_alert_lines[n]=name;
+   }
+}
+bool RRAlertAlreadyPlayed(string name)
+{
+   for(int i=0;i<ArraySize(g_rr_alerted_lines);i++)
+      if(g_rr_alerted_lines[i]==name) return true;
+   return false;
+}
+void MarkRRAlertPlayed(string name)
+{
+   int n=ArraySize(g_rr_alerted_lines);
+   ArrayResize(g_rr_alerted_lines,n+1);
+   g_rr_alerted_lines[n]=name;
+}
+void CheckRRAlerts()
+{
+   double bid=SymbolInfoDouble(_Symbol,SYMBOL_BID);
+   if(bid<=0.0) return;
+   if(g_rr_previous_bid<=0.0)
+   {
+      g_rr_previous_bid=bid;
+      return;
+   }
+   if(InpEnableRRAlerts)
+   {
+      for(int i=0;i<ArraySize(g_rr_alert_lines);i++)
+      {
+         string name=g_rr_alert_lines[i];
+         if(ObjectFind(0,name)<0) continue;
+         if(RRAlertAlreadyPlayed(name)) continue;
+         int level=RRAlertLevel(name);
+         double price=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
+         bool crossed=((g_rr_previous_bid<price && bid>=price) ||
+                       (g_rr_previous_bid>price && bid<=price));
+         if(!crossed) continue;
+
+         if(level<0) PlaySound(InpSLAlertSound);
+         else if(level==InpSpecialTPNumber) PlaySound(InpSpecialTPAlertSound);
+         else PlaySound(InpTPAlertSound);
+         MarkRRAlertPlayed(name);
+      }
+   }
+   g_rr_previous_bid=bid;
+}
+void CacheRRGroupObjects(string base)
+{
+   ArrayResize(g_rr_group_objects,0);
+   if(base=="") return;
+   string prefix=base+"_";
+   int total=ObjectsTotal(0,-1,-1);
+   for(int i=0;i<total;i++)
+   {
+      string name=ObjectName(0,i,-1,-1);
+      if(StringFind(name,prefix)!=0) continue;
+      int n=ArraySize(g_rr_group_objects);
+      ArrayResize(g_rr_group_objects,n+1);
+      g_rr_group_objects[n]=name;
+   }
 }
 void MoveRRObject(string name,datetime t1,double p1,datetime t2,double p2)
 {
@@ -423,12 +526,12 @@ void SyncRRGroupFromHalf(string half_line)
    double delta_price=current_price-g_rr_last_half_price;
    if(delta_seconds==0 && MathAbs(delta_price)<=_Point*0.1) return;
 
-   int total=ObjectsTotal(0,-1,-1);
-   string prefix=base+"_";
-   for(int i=total-1;i>=0;i--)
+   if(ArraySize(g_rr_group_objects)==0)
+      CacheRRGroupObjects(base);
+   for(int i=ArraySize(g_rr_group_objects)-1;i>=0;i--)
    {
-      string name=ObjectName(0,i,-1,-1);
-      if(StringFind(name,prefix)!=0 || name==half_line) continue;
+      string name=g_rr_group_objects[i];
+      if(name==half_line) continue;
       if(ObjectFind(0,name)<0) continue;
 
       long type=ObjectGetInteger(0,name,OBJPROP_TYPE);
@@ -533,6 +636,8 @@ void DrawRiskReward(datetime stop_time,double stop_price)
       CreateRRLine(base+suffix,t1,t2,tp,InpRewardColor,width,false);
       CreateRRLabel(base+suffix+"_TXT","TP"+IntegerToString(level),t2,tp,InpRewardColor);
    }
+   CacheRRGroupObjects(base);
+   RefreshRRAlertLines();
    ChartRedraw(0);
 }
 
@@ -610,6 +715,7 @@ int OnInit()
    // selected stop line continuously while it is being dragged.
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,true);
    FindIndicatorWindows();
+   RefreshRRAlertLines();
    HideRSI();
    HideMACD();
    ChartRedraw(0);
@@ -631,6 +737,7 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
  const double &open[],const double &high[],const double &low[],const double &close[],
  const long &tick_volume[],const long &volume[],const int &spread[])
 {
+   CheckRRAlerts();
    return rates_total;
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
@@ -666,40 +773,44 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    if(id==CHARTEVENT_MOUSE_MOVE && !g_rr_active)
    {
       bool left_down=((StringToInteger(sp)&1)!=0);
-      if(left_down)
+      if(left_down && g_rr_selected_base!="")
       {
-         // Detect the selected group handle directly during the gesture.
-         // Do not depend on OBJECT_CLICK, which can arrive only after release
-         // on some MT5 builds and would prevent live group movement.
+         string handle=g_rr_selected_base+(g_rr_dragging_half?"_HALF":"_RISK");
+         if(ObjectFind(0,handle)>=0)
+         {
+            if(g_rr_dragging_half) SyncRRGroupFromHalf(handle);
+            else SyncRRGroupFromMaster(handle);
+         }
+      }
+      else if(left_down)
+      {
+         // One scan to identify the selected handle; subsequent move events
+         // reuse the cached group and do not enumerate every chart object.
          int total=ObjectsTotal(0,-1,-1);
          for(int i=total-1;i>=0;i--)
          {
             string candidate=ObjectName(0,i,-1,-1);
             if(StringFind(candidate,"TVRR_DIAG_")!=0) continue;
-            int len=StringLen(candidate);
-            bool is_half=(len>=5 && StringSubstr(candidate,len-5)=="_HALF");
-            bool is_risk=(len>=5 && StringSubstr(candidate,len-5)=="_RISK");
+            bool is_half=EndsWith(candidate,"_HALF");
+            bool is_risk=EndsWith(candidate,"_RISK");
             if(!is_half && !is_risk) continue;
             if(!(bool)ObjectGetInteger(0,candidate,OBJPROP_SELECTED)) continue;
 
-            string base=RRBaseFromName(candidate);
-            if(base=="") continue;
-            bool same=(base==g_rr_selected_base &&
-                       is_half==g_rr_dragging_half);
-            if(!same)
+            g_rr_selected_base=RRBaseFromName(candidate);
+            g_rr_dragging_half=is_half;
+            if(g_rr_selected_base=="") break;
+            CacheRRGroupObjects(g_rr_selected_base);
+            if(is_half)
             {
-               g_rr_selected_base=base;
-               g_rr_dragging_half=is_half;
-               if(is_half)
-               {
-                  g_rr_last_half_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
-                  g_rr_last_half_time=(datetime)ObjectGetInteger(0,candidate,OBJPROP_TIME,0);
-               }
-               else
-                  g_rr_last_stop_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
+               g_rr_last_half_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
+               g_rr_last_half_time=(datetime)ObjectGetInteger(0,candidate,OBJPROP_TIME,0);
+               SyncRRGroupFromHalf(candidate);
             }
-            if(is_half) SyncRRGroupFromHalf(candidate);
-            else SyncRRGroupFromMaster(candidate);
+            else
+            {
+               g_rr_last_stop_price=ObjectGetDouble(0,candidate,OBJPROP_PRICE,0);
+               SyncRRGroupFromMaster(candidate);
+            }
             break;
          }
       }
@@ -710,6 +821,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
          g_rr_last_half_price=0.0;
          g_rr_last_half_time=0;
          g_rr_dragging_half=false;
+         ArrayResize(g_rr_group_objects,0);
       }
       return;
    }
