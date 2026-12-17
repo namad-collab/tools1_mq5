@@ -468,7 +468,7 @@ void FinishRiskReward(int x,int y)
    ClearRRPreview();
    g_rr_dragging=false;
    g_rr_active=false;
-   SetMouseMoveTracking(false);
+   // Mouse tracking remains enabled for live synchronization of existing RR groups.
    SetRRChartLock(false);
    ChartRedraw(0);
 }
@@ -529,6 +529,9 @@ int OnInit()
    ChartSetInteger(0,CHART_EVENT_OBJECT_DELETE,true);
    g_mouse_move_original=(bool)ChartGetInteger(0,CHART_EVENT_MOUSE_MOVE);
    g_mouse_scroll_original=(bool)ChartGetInteger(0,CHART_MOUSE_SCROLL);
+   // Keep mouse-move notifications enabled so the RR group can follow the
+   // selected stop line continuously while it is being dragged.
+   ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,true);
    FindIndicatorWindows();
    HideRSI();
    HideMACD();
@@ -581,6 +584,18 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    {
       g_active=!g_active;
       ChartRedraw(0);
+      return;
+   }
+   if(id==CHARTEVENT_MOUSE_MOVE && !g_rr_active && g_rr_selected_base!="")
+   {
+      int mx=(int)lp, my=(int)dp;
+      bool left_down=((StringToInteger(sp)&1)!=0);
+      string master=g_rr_selected_base+"_RISK";
+      if(left_down && ObjectFind(0,master)>=0 &&
+         (bool)ObjectGetInteger(0,master,OBJPROP_SELECTED))
+         SyncRRGroupFromMaster(master);
+      else if(!left_down)
+         g_rr_selected_base="";
       return;
    }
    if(id==CHARTEVENT_MOUSE_MOVE && g_rr_active)
