@@ -417,9 +417,11 @@ void DeleteRRGroup(string any_name)
    g_rr_deleted_groups[n]=base;
 
    if(g_rr_config_base==base) HideRRConfigPanel();
+   if(g_rr_latest_base==base) g_rr_latest_base="";
    g_rr_cleanup=true;
    ObjectsDeleteAll(0,base+"_");
    g_rr_cleanup=false;
+   if(g_rr_latest_base=="") g_rr_latest_base=LatestRRGroupOnChart();
    RefreshRRAlertLines();
    ChartRedraw(0);
 }
@@ -751,7 +753,11 @@ void NavigateBookmark(int direction)
 
 void OnTimer()
 {
-   if(ArraySize(g_rr_sound_queue)>0)
+   double symbol_pl=0.0;
+   int open_symbol_positions=GetSymbolFloatingPL(symbol_pl);
+   if(open_symbol_positions<=0)
+      ArrayResize(g_rr_sound_queue,0);
+   else if(ArraySize(g_rr_sound_queue)>0)
    {
       PlayRRAlertSound(g_rr_sound_queue[0]);
       for(int i=1;i<ArraySize(g_rr_sound_queue);i++)
@@ -851,22 +857,19 @@ void CheckRRAlerts()
       return;
    }
 
-   if(InpEnableRRAlerts && ArraySize(g_rr_alert_lines)>0)
+   double symbol_pl=0.0;
+   int open_symbol_positions=GetSymbolFloatingPL(symbol_pl);
+   if(InpEnableRRAlerts && open_symbol_positions>0 && ArraySize(g_rr_alert_lines)>0)
    {
-      // Work only with cached values: no ObjectFind/ObjectGet calls and no
-      // chart-wide enumeration on every incoming price tick.
+      // Alerts are restricted to the newest RR drawing only. Older drawings
+      // remain visible but can never trigger sounds.
       int active_group=-1;
-      double best_distance=DBL_MAX;
       for(int i=0;i<ArraySize(g_rr_alert_groups);i++)
       {
-         double distance=MathAbs(bid-g_rr_alert_groups[i].entry);
-         string base=g_rr_alert_groups[i].base;
-         string active_base=(active_group>=0 ? g_rr_alert_groups[active_group].base : "");
-         if(distance<best_distance ||
-            (MathAbs(distance-best_distance)<=_Point*0.1 && base>active_base))
+         if(g_rr_alert_groups[i].base==g_rr_latest_base)
          {
-            best_distance=distance;
             active_group=i;
+            break;
          }
       }
 
@@ -1328,6 +1331,34 @@ void EnforceHorizontal(string name)
   ObjectMove(0,label,0,t0,p0+InpLabelOffsetPoints*_Point);
 }
 
+
+void ShowIndicatorHelp()
+{
+   string msg="راهنمای اندیکاتور\n";
+   msg+="====================\n\n";
+   msg+="میانبرهای صفحه‌کلید (طبق تنظیمات فعلی):\n";
+   msg+="H : نمایش همین راهنما\n";
+   msg+=InpDrawKey+" : فعال/غیرفعال کردن رسم خط افقی؛ سپس روی چارت کلیک کنید\n";
+   msg+=InpRiskRewardKey+" : فعال/غیرفعال کردن ابزار Risk/Reward؛ با کشیدن ماوس رسم کنید\n";
+   msg+=InpBookmarkKey+" : فعال/غیرفعال کردن ثبت بوکمارک؛ سپس روی چارت کلیک کنید\n";
+   msg+=InpBookmarkPreviousKey+" : رفتن به بوکمارک قبلی\n";
+   msg+=InpBookmarkNextKey+" : رفتن به بوکمارک بعدی؛ انتهای چارت نیز در مسیر پیمایش است\n";
+   msg+=InpMACDKey+" : نمایش/مخفی کردن پنل MACD (ابتدا اندیکاتور MACD را به چارت اضافه کنید)\n";
+   msg+=InpRSIKey+" : نمایش/مخفی کردن پنل RSI (ابتدا اندیکاتور RSI را به چارت اضافه کنید)\n\n";
+   msg+="ابزار Risk/Reward:\n";
+   msg+="- خط SL را جابه‌جا کنید تا کل گروه و تارگت‌ها هماهنگ شوند.\n";
+   msg+="- خط HALF برای جابه‌جایی گروه از نقطه میانی است.\n";
+   msg+="- پنل + و - تعداد تارگت‌ها را تغییر می‌دهد؛ OK اعمال می‌کند.\n";
+   msg+="- حجم پیشنهادی بر اساس درصد ریسک یا مبلغ ثابت تنظیم‌شده محاسبه می‌شود.\n";
+   msg+="- سود/زیان شناور و علامت × فقط برای پوزیشن‌های همین نماد نمایش داده می‌شود؛ × بستن پوزیشن‌ها را پس از تأیید درخواست می‌کند.\n\n";
+   msg+="هشدارهای صوتی:\n";
+   msg+="- فقط آخرین ابزار Risk/Reward رسم‌شده بررسی می‌شود.\n";
+   msg+="- آلارم فقط در صورت وجود حداقل یک پوزیشن باز از نماد همین چارت فعال است.\n";
+   msg+="- تعداد تکرار و صدای SL، تارگت‌های عادی و تارگت نهایی از تنظیمات اندیکاتور قابل تغییر است.\n\n";
+   msg+="برای تغییر میانبرها، مقادیر بخش Keyboard Shortcuts را در تنظیمات اندیکاتور تغییر دهید.";
+   MessageBox(msg,"راهنمای فارسی اندیکاتور",MB_OK|MB_ICONINFORMATION);
+}
+
 int OnInit()
 {
    // Enable object-deletion notifications so deleting a line also removes its paired text.
@@ -1373,6 +1404,11 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
    // Configurable shortcuts: each indicator pane toggles independently.
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,"H"))
+   {
+      ShowIndicatorHelp();
+      return;
+   }
    if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpMACDKey))
    {
       ToggleMACD();
