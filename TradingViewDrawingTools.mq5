@@ -1351,14 +1351,14 @@ void ShowIndicatorHelp()
    HideIndicatorHelp();
    string msg="راهنمای اندیکاتور\n";
    msg+="میانبرهای صفحه‌کلید (طبق تنظیمات فعلی):\n";
-   msg+=InpHelpKey+" : نمایش همین راهنما\n";
-   msg+=InpDrawKey+" : فعال/غیرفعال کردن رسم خط افقی؛ سپس روی چارت کلیک کنید\n";
-   msg+=InpRiskRewardKey+" : فعال/غیرفعال کردن ابزار Risk/Reward؛ با کشیدن ماوس رسم کنید\n";
-   msg+=InpBookmarkKey+" : فعال/غیرفعال کردن ثبت بوکمارک؛ سپس روی چارت کلیک کنید\n";
+   msg+=InpHelpKey+" : باز کردن دوباره همین راهنما\n";
+   msg+=InpDrawKey+" : شروع/لغو رسم خط افقی؛ پس از فشردن کلید روی محل دلخواه چارت کلیک کنید\n";
+   msg+=InpRiskRewardKey+" : فعال/لغو ابزار Risk/Reward؛ با نگه‌داشتن کلیک و کشیدن ماوس محدوده را رسم کنید\n";
+   msg+=InpBookmarkKey+" : ثبت بوکمارک؛ پس از فشردن کلید روی زمان دلخواه چارت کلیک کنید\n";
    msg+=InpBookmarkPreviousKey+" : رفتن به بوکمارک قبلی\n";
-   msg+=InpBookmarkNextKey+" : رفتن به بوکمارک بعدی؛ انتهای چارت نیز در مسیر پیمایش است\n";
-   msg+=InpMACDKey+" : نمایش/مخفی کردن پنل MACD (ابتدا اندیکاتور MACD را به چارت اضافه کنید)\n";
-   msg+=InpRSIKey+" : نمایش/مخفی کردن پنل RSI (ابتدا اندیکاتور RSI را به چارت اضافه کنید)\n\n";
+   msg+=InpBookmarkNextKey+" : رفتن به بوکمارک بعدی؛ انتهای چارت نیز در پیمایش قرار دارد\n";
+   msg+=InpMACDKey+" : نمایش/مخفی کردن پنل MACD؛ برای استفاده، اندیکاتور MACD باید روی چارت باشد\n";
+   msg+=InpRSIKey+" : نمایش/مخفی کردن پنل RSI؛ برای استفاده، اندیکاتور RSI باید روی چارت باشد\n\n";
    msg+="ابزار Risk/Reward:\n";
    msg+="- خط SL را جابه‌جا کنید تا کل گروه و تارگت‌ها هماهنگ شوند.\n";
    msg+="- خط HALF برای جابه‌جایی گروه از نقطه میانی است.\n";
@@ -1369,7 +1369,8 @@ void ShowIndicatorHelp()
    msg+="- فقط آخرین ابزار Risk/Reward رسم‌شده بررسی می‌شود.\n";
    msg+="- آلارم فقط در صورت وجود حداقل یک پوزیشن باز از نماد همین چارت فعال است.\n";
    msg+="- صدای هشدارها و تعداد تکرار از تنظیمات اندیکاتور قابل تغییر است.\n\n";
-   msg+="برای بستن این پنل، روی × در گوشه بالا کلیک کنید.";
+   msg+="برای بستن راهنما روی × کلیک کنید. برای باز کردن دوباره از کلید راهنما استفاده کنید.\n";
+   msg+="کلیدها از بخش Keyboard Shortcuts در تنظیمات اندیکاتور قابل تغییر هستند."
 
    if(!ObjectCreate(0,base+"_BG",OBJ_RECTANGLE_LABEL,0,0,0))
       Print("DrawingTools: could not create help panel background. Error=",GetLastError());
@@ -1411,26 +1412,6 @@ void ShowIndicatorHelp()
    ChartRedraw(0);
 }
 
-void CreateHelpButton()
-{
-   string name=HelpPanelBase()+"_OPEN";
-   if(ObjectFind(0,name)>=0) ObjectDelete(0,name);
-   if(!ObjectCreate(0,name,OBJ_BUTTON,0,0,0))
-   {
-      Print("DrawingTools: could not create help button. Error=",GetLastError());
-      return;
-   }
-   ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_LEFT_UPPER);
-   ObjectSetInteger(0,name,OBJPROP_XDISTANCE,12);
-   ObjectSetInteger(0,name,OBJPROP_YDISTANCE,20);
-   ObjectSetInteger(0,name,OBJPROP_XSIZE,76);
-   ObjectSetInteger(0,name,OBJPROP_YSIZE,24);
-   ObjectSetString(0,name,OBJPROP_TEXT,"راهنما");
-   ObjectSetInteger(0,name,OBJPROP_FONTSIZE,9);
-   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
-   ObjectSetInteger(0,name,OBJPROP_HIDDEN,true);
-}
-
 int OnInit()
 {
    // Enable object-deletion notifications so deleting a line also removes its paired text.
@@ -1445,7 +1426,6 @@ int OnInit()
    g_bookmark_cursor=BOOKMARK_END;
    EventSetTimer(1);
    RefreshRRAlertLines();
-   CreateHelpButton();
    ShowIndicatorHelp();
    HideRSI();
    HideMACD();
@@ -1461,7 +1441,6 @@ void OnDeinit(const int reason)
    ArrayResize(g_rr_sound_queue,0);
    HideRRConfigPanel();
    HideIndicatorHelp();
-   ObjectDelete(0,HelpPanelBase()+"_OPEN");
    ClearRRPreview();
    SetRRChartLock(false);
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,g_mouse_move_original);
@@ -1479,11 +1458,6 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
-   if(id==CHARTEVENT_OBJECT_CLICK && sp==HelpPanelBase()+"_OPEN")
-   {
-      ShowIndicatorHelp();
-      return;
-   }
    if(id==CHARTEVENT_OBJECT_CLICK && sp==HelpPanelBase()+"_CLOSE")
    {
       HideIndicatorHelp();
