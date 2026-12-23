@@ -1375,7 +1375,7 @@ void ShowIndicatorHelp()
       Print("DrawingTools: could not create help panel background. Error=",GetLastError());
    ObjectSetInteger(0,base+"_BG",OBJPROP_CORNER,CORNER_LEFT_UPPER);
    ObjectSetInteger(0,base+"_BG",OBJPROP_XDISTANCE,12);
-   ObjectSetInteger(0,base+"_BG",OBJPROP_YDISTANCE,20);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_YDISTANCE,50);
    ObjectSetInteger(0,base+"_BG",OBJPROP_XSIZE,590);
    ObjectSetInteger(0,base+"_BG",OBJPROP_YSIZE,390);
    ObjectSetInteger(0,base+"_BG",OBJPROP_BGCOLOR,C'35,39,48');
@@ -1389,7 +1389,7 @@ void ShowIndicatorHelp()
       Print("DrawingTools: could not create help panel text. Error=",GetLastError());
    ObjectSetInteger(0,base+"_TEXT",OBJPROP_CORNER,CORNER_LEFT_UPPER);
    ObjectSetInteger(0,base+"_TEXT",OBJPROP_XDISTANCE,26);
-   ObjectSetInteger(0,base+"_TEXT",OBJPROP_YDISTANCE,34);
+   ObjectSetInteger(0,base+"_TEXT",OBJPROP_YDISTANCE,64);
    ObjectSetInteger(0,base+"_TEXT",OBJPROP_COLOR,clrWhite);
    ObjectSetInteger(0,base+"_TEXT",OBJPROP_FONTSIZE,9);
    ObjectSetString(0,base+"_TEXT",OBJPROP_FONT,"Arial");
@@ -1402,13 +1402,33 @@ void ShowIndicatorHelp()
       Print("DrawingTools: could not create help panel close control. Error=",GetLastError());
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_CORNER,CORNER_LEFT_UPPER);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_XDISTANCE,575);
-   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_YDISTANCE,22);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_YDISTANCE,52);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_COLOR,clrWhite);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_FONTSIZE,14);
    ObjectSetString(0,base+"_CLOSE",OBJPROP_TEXT,"×");
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_SELECTABLE,true);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_HIDDEN,true);
    ChartRedraw(0);
+}
+
+void CreateHelpButton()
+{
+   string name=HelpPanelBase()+"_OPEN";
+   if(ObjectFind(0,name)>=0) ObjectDelete(0,name);
+   if(!ObjectCreate(0,name,OBJ_BUTTON,0,0,0))
+   {
+      Print("DrawingTools: could not create help button. Error=",GetLastError());
+      return;
+   }
+   ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,name,OBJPROP_XDISTANCE,12);
+   ObjectSetInteger(0,name,OBJPROP_YDISTANCE,20);
+   ObjectSetInteger(0,name,OBJPROP_XSIZE,76);
+   ObjectSetInteger(0,name,OBJPROP_YSIZE,24);
+   ObjectSetString(0,name,OBJPROP_TEXT,"راهنما");
+   ObjectSetInteger(0,name,OBJPROP_FONTSIZE,9);
+   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
+   ObjectSetInteger(0,name,OBJPROP_HIDDEN,true);
 }
 
 int OnInit()
@@ -1425,6 +1445,8 @@ int OnInit()
    g_bookmark_cursor=BOOKMARK_END;
    EventSetTimer(1);
    RefreshRRAlertLines();
+   CreateHelpButton();
+   ShowIndicatorHelp();
    HideRSI();
    HideMACD();
    ChartRedraw(0);
@@ -1439,6 +1461,7 @@ void OnDeinit(const int reason)
    ArrayResize(g_rr_sound_queue,0);
    HideRRConfigPanel();
    HideIndicatorHelp();
+   ObjectDelete(0,HelpPanelBase()+"_OPEN");
    ClearRRPreview();
    SetRRChartLock(false);
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,g_mouse_move_original);
@@ -1456,6 +1479,11 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
+   if(id==CHARTEVENT_OBJECT_CLICK && sp==HelpPanelBase()+"_OPEN")
+   {
+      ShowIndicatorHelp();
+      return;
+   }
    if(id==CHARTEVENT_OBJECT_CLICK && sp==HelpPanelBase()+"_CLOSE")
    {
       HideIndicatorHelp();
