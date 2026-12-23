@@ -1437,17 +1437,24 @@ void ShowIndicatorHelp()
    ADD_HELP_LINE("برای بستن راهنما روی × کلیک کنید. برای نمایش دوباره از کلید راهنما استفاده کنید.");
    #undef ADD_HELP_LINE
 
+   // Anchor the panel from the left edge and calculate its X position
+   // from chart width. This avoids narrow/collapsed backgrounds on some builds.
+   const int panel_width=730;
+   const int panel_height=470;
+   int chart_width=(int)ChartGetInteger(0,CHART_WIDTH_IN_PIXELS,0);
+   int panel_x=(int)MathMax(12,chart_width-panel_width-12);
+
    if(!ObjectCreate(0,base+"_BG",OBJ_RECTANGLE_LABEL,0,0,0))
       Print("DrawingTools: help background creation failed. Error=",GetLastError());
-   ObjectSetInteger(0,base+"_BG",OBJPROP_CORNER,CORNER_RIGHT_UPPER);
-   ObjectSetInteger(0,base+"_BG",OBJPROP_XDISTANCE,12);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_XDISTANCE,panel_x);
    ObjectSetInteger(0,base+"_BG",OBJPROP_YDISTANCE,50);
-   ObjectSetInteger(0,base+"_BG",OBJPROP_XSIZE,730);
-   ObjectSetInteger(0,base+"_BG",OBJPROP_YSIZE,470);
-    // Explicitly keep the panel and its controls visible on the chart.
+   ObjectSetInteger(0,base+"_BG",OBJPROP_XSIZE,panel_width);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_YSIZE,panel_height);
    ObjectSetInteger(0,base+"_BG",OBJPROP_BGCOLOR,C'12,27,58');
-   ObjectSetInteger(0,base+"_BG",OBJPROP_COLOR,C'12,27,58');
+   ObjectSetInteger(0,base+"_BG",OBJPROP_COLOR,clrSilver);
    ObjectSetInteger(0,base+"_BG",OBJPROP_BORDER_TYPE,BORDER_FLAT);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_WIDTH,1);
    ObjectSetInteger(0,base+"_BG",OBJPROP_BACK,false);
    ObjectSetInteger(0,base+"_BG",OBJPROP_ZORDER,0);
    ObjectSetInteger(0,base+"_BG",OBJPROP_SELECTABLE,false);
@@ -1461,13 +1468,13 @@ void ShowIndicatorHelp()
          Print("DrawingTools: help line creation failed. Error=",GetLastError());
          continue;
       }
-      ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_RIGHT_UPPER);
-      ObjectSetInteger(0,name,OBJPROP_XDISTANCE,28);
+      ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+      ObjectSetInteger(0,name,OBJPROP_XDISTANCE,panel_x+panel_width-28);
       ObjectSetInteger(0,name,OBJPROP_YDISTANCE,64+i*19);
       ObjectSetInteger(0,name,OBJPROP_COLOR,clrWhite);
       ObjectSetInteger(0,name,OBJPROP_FONTSIZE,10);
-       ObjectSetString(0,name,OBJPROP_FONT,"Tahoma");
-       ObjectSetInteger(0,name,OBJPROP_ZORDER,1);
+      ObjectSetString(0,name,OBJPROP_FONT,"Tahoma");
+      ObjectSetInteger(0,name,OBJPROP_ZORDER,1);
       ObjectSetString(0,name,OBJPROP_TEXT,lines[i]);
       ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_RIGHT_UPPER);
       ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
@@ -1476,14 +1483,15 @@ void ShowIndicatorHelp()
 
    if(!ObjectCreate(0,base+"_CLOSE",OBJ_LABEL,0,0,0))
       Print("DrawingTools: help close control creation failed. Error=",GetLastError());
-   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_CORNER,CORNER_RIGHT_UPPER);
-   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_XDISTANCE,15);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_XDISTANCE,panel_x+panel_width-15);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_YDISTANCE,52);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_COLOR,clrWhite);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_FONTSIZE,14);
-    ObjectSetString(0,base+"_CLOSE",OBJPROP_FONT,"Tahoma");
-    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_ZORDER,2);
+   ObjectSetString(0,base+"_CLOSE",OBJPROP_FONT,"Tahoma");
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_ZORDER,2);
    ObjectSetString(0,base+"_CLOSE",OBJPROP_TEXT,"×");
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_ANCHOR,ANCHOR_RIGHT_UPPER);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_SELECTABLE,true);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_HIDDEN,false);
    ChartRedraw(0);
