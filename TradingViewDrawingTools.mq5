@@ -1483,6 +1483,8 @@ void ShowIndicatorHelp()
 
 int OnInit()
 {
+   // Explicitly enable object-click events so the RR close control can receive clicks.
+   ChartSetInteger(0,CHART_EVENT_OBJECT_CLICK,true);
    // Clean up the legacy help button from earlier indicator builds.
    ObjectDelete(0,HelpPanelBase()+"_OPEN");
    // Enable object-deletion notifications so deleting a line also removes its paired text.
@@ -1705,6 +1707,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    }
    if(id==CHARTEVENT_OBJECT_CLICK && StringFind(sp,"TVRR_DIAG_")==0 && EndsWith(sp,"_CLOSE_X"))
    {
+      ObjectSetInteger(0,sp,OBJPROP_SELECTED,false);
       Print("DrawingTools: close control clicked for ",_Symbol);
       CloseCurrentSymbolPositions();
       return;
