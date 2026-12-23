@@ -1444,13 +1444,14 @@ void ShowIndicatorHelp()
    ObjectSetInteger(0,base+"_BG",OBJPROP_YDISTANCE,50);
    ObjectSetInteger(0,base+"_BG",OBJPROP_XSIZE,730);
    ObjectSetInteger(0,base+"_BG",OBJPROP_YSIZE,470);
-    ObjectSetInteger(0,base+"_BG",OBJPROP_BGCOLOR,C'12,27,58');
-   ObjectSetInteger(0,base+"_BG",OBJPROP_COLOR,clrSilver);
+    // Explicitly keep the panel and its controls visible on the chart.
+   ObjectSetInteger(0,base+"_BG",OBJPROP_BGCOLOR,C'12,27,58');
+   ObjectSetInteger(0,base+"_BG",OBJPROP_COLOR,C'12,27,58');
    ObjectSetInteger(0,base+"_BG",OBJPROP_BORDER_TYPE,BORDER_FLAT);
    ObjectSetInteger(0,base+"_BG",OBJPROP_BACK,false);
-    ObjectSetInteger(0,base+"_BG",OBJPROP_ZORDER,900);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_ZORDER,0);
    ObjectSetInteger(0,base+"_BG",OBJPROP_SELECTABLE,false);
-   ObjectSetInteger(0,base+"_BG",OBJPROP_HIDDEN,true);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_HIDDEN,false);
 
    for(int i=0;i<ArraySize(lines);i++)
    {
@@ -1466,11 +1467,11 @@ void ShowIndicatorHelp()
       ObjectSetInteger(0,name,OBJPROP_COLOR,clrWhite);
       ObjectSetInteger(0,name,OBJPROP_FONTSIZE,10);
        ObjectSetString(0,name,OBJPROP_FONT,"Tahoma");
-       ObjectSetInteger(0,name,OBJPROP_ZORDER,901);
+       ObjectSetInteger(0,name,OBJPROP_ZORDER,1);
       ObjectSetString(0,name,OBJPROP_TEXT,lines[i]);
       ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_RIGHT_UPPER);
       ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
-      ObjectSetInteger(0,name,OBJPROP_HIDDEN,true);
+      ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
    }
 
    if(!ObjectCreate(0,base+"_CLOSE",OBJ_LABEL,0,0,0))
@@ -1481,10 +1482,10 @@ void ShowIndicatorHelp()
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_COLOR,clrWhite);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_FONTSIZE,14);
     ObjectSetString(0,base+"_CLOSE",OBJPROP_FONT,"Tahoma");
-    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_ZORDER,902);
+    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_ZORDER,2);
    ObjectSetString(0,base+"_CLOSE",OBJPROP_TEXT,"×");
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_SELECTABLE,true);
-   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_HIDDEN,true);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_HIDDEN,false);
    ChartRedraw(0);
 }
 
