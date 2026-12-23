@@ -617,6 +617,14 @@ void SetRRTextObject(string name,string caption,datetime t,double price,color cl
       ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_LEFT);
       ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
       ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
+      ObjectSetInteger(0,name,OBJPROP_BACK,false);
+   }
+   ObjectSetInteger(0,name,OBJPROP_ZORDER,(EndsWith(name,"_CLOSE_X") ? 1000 : 500));
+   if(EndsWith(name,"_CLOSE_X"))
+   {
+      ObjectSetInteger(0,name,OBJPROP_FONTSIZE,16);
+      ObjectSetString(0,name,OBJPROP_FONT,"Arial");
+      ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
    }
    ObjectMove(0,name,0,t,price);
    ObjectSetString(0,name,OBJPROP_TEXT,caption);
@@ -644,8 +652,11 @@ void UpdateRRFloatingPL()
    if(sec<=0) sec=60;
    color pl_color=(net_pl>=0.0 ? clrLimeGreen : clrTomato);
    string amount=(net_pl>=0.0 ? "+" : "")+DoubleToString(net_pl,2);
-   SetRRTextObject(pl_name,"("+amount+")",t+(datetime)(sec*2),price,pl_color);
-   SetRRTextObject(close_name,"×",t+(datetime)(sec*9),price,clrTomato);
+   // Separate volume, P/L and close controls vertically so their captions never overlap.
+   double label_gap=MathMax(_Point*20.0,SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE)*2.0);
+   SetRRTextObject(pl_name,"("+amount+")",t+(datetime)(sec*2),price-label_gap,pl_color);
+   // Keep the close control beside the P/L, not several bars away; give it top click priority.
+   SetRRTextObject(close_name,"×",t+(datetime)(sec*3),price+label_gap,clrTomato);
 }
 void CloseCurrentSymbolPositions()
 {
@@ -1656,6 +1667,7 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    }
    if(id==CHARTEVENT_OBJECT_CLICK && StringFind(sp,"TVRR_DIAG_")==0 && EndsWith(sp,"_CLOSE_X"))
    {
+      Print("DrawingTools: close control clicked for ",_Symbol);
       CloseCurrentSymbolPositions();
       return;
    }
