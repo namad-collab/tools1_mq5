@@ -4,6 +4,9 @@
 //| Use chart focus + R, then click the chart to draw one horizontal  |
 //| line. This file is separate; the normal indicator is unchanged.  |
 //+------------------------------------------------------------------+
+#include <Trade/Trade.mqh>
+CTrade g_trade;
+
 #property copyright "OpenAI"
 #property version "2.20"
 #property indicator_chart_window
@@ -96,6 +99,10 @@ double g_rr_entry_price=0.0;
 int g_seq=0;
 string g_rr_config_base="";
 int g_rr_config_levels=3;
+string g_rr_latest_base="";
+bool g_bookmark_active=false;
+string g_bookmark_cursor="";
+string BOOKMARK_PREFIX="TVBOOKMARK_";
 
 int g_rsi_window=-1, g_macd_window=-1;
 int g_rsi_original_height=0, g_macd_original_height=0;
@@ -107,6 +114,7 @@ input string InpDrawKey="R";
 input string InpMACDKey="A";
 input string InpRSIKey="Z";
 input string InpRiskRewardKey="Q";
+input string InpBookmarkKey="B";
 
 enum ENUM_RR_RISK_MODE
 {
@@ -551,6 +559,197 @@ void QueueRRSound(string sound_file,int repeats)
       }
    }
 }
+
+string LatestRRGroupOnChart()
+{
+   string best="";
+   long best_time=-1;
+   int best_seq=-1;
+   string prefix="TVRR_DIAG_"+IntegerToString((int)ChartID())+"_";
+   int total=ObjectsTotal(0,-1,-1);
+   for(int i=0;i<total;i++)
+   {
+      string name=ObjectName(0,i,-1,-1);
+      if(StringFind(name,prefix)!=0 || !EndsWith(name,"_ENTRY")) continue;
+      string rest=StringSubstr(name,StringLen(prefix));
+      int p1=StringFind(rest,"_");
+      if(p1<0) continue;
+      long stamp=StringToInteger(StringSubstr(rest,0,p1));
+      string tail=StringSubstr(rest,p1+1);
+      int p2=StringFind(tail,"_");
+      if(p2<0) continue;
+      int seq=(int)StringToInteger(StringSubstr(tail,0,p2));
+      if(stamp>best_time || (stamp==best_time && seq>best_seq))
+      {
+         best_time=stamp; best_seq=seq;
+         best=StringSubstr(name,0,StringLen(name)-6);
+      }
+   }
+   return best;
+}
+int GetSymbolFloatingPL(double &net_pl)
+{
+   net_pl=0.0;
+   int count=0;
+   for(int i=PositionsTotal()-1;i>=0;i--)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=_Symbol) continue;
+      net_pl+=PositionGetDouble(POSITION_PROFIT)+PositionGetDouble(POSITION_SWAP);
+      count++;
+   }
+   return count;
+}
+void SetRRTextObject(string name,string caption,datetime t,double price,color clr)
+{
+   if(ObjectFind(0,name)<0)
+   {
+      if(!ObjectCreate(0,name,OBJ_TEXT,0,t,price)) return;
+      ObjectSetString(0,name,OBJPROP_FONT,InpLabelFont);
+      ObjectSetInteger(0,name,OBJPROP_FONTSIZE,InpLabelFontSize);
+      ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_LEFT);
+      ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
+      ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
+   }
+   ObjectMove(0,name,0,t,price);
+   ObjectSetString(0,name,OBJPROP_TEXT,caption);
+   ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
+}
+void UpdateRRFloatingPL()
+{
+   if(g_rr_latest_base=="" || ObjectFind(0,g_rr_latest_base+"_ENTRY")<0)
+      g_rr_latest_base=LatestRRGroupOnChart();
+   string base=g_rr_latest_base;
+   if(base=="") return;
+   string pl_name=base+"_PL_TXT", close_name=base+"_CLOSE_X";
+   double net_pl=0.0;
+   int positions=GetSymbolFloatingPL(net_pl);
+   if(positions<=0)
+   {
+      if(ObjectFind(0,pl_name)>=0) ObjectDelete(0,pl_name);
+      if(ObjectFind(0,close_name)>=0) ObjectDelete(0,close_name);
+      return;
+   }
+   string entry_name=base+"_ENTRY";
+   datetime t=(datetime)ObjectGetInteger(0,entry_name,OBJPROP_TIME,1);
+   double price=ObjectGetDouble(0,entry_name,OBJPROP_PRICE,0);
+   int sec=PeriodSeconds((ENUM_TIMEFRAMES)_Period);
+   if(sec<=0) sec=60;
+   color pl_color=(net_pl>=0.0 ? clrLimeGreen : clrTomato);
+   string amount=(net_pl>0.0 ? "+" : "")+DoubleToString(net_pl,2);
+   SetRRTextObject(pl_name,"("+amount+")",t+(datetime)(sec*2),price,pl_color);
+   SetRRTextObject(close_name,"×",t+(datetime)(sec*9),price,clrTomato);
+}
+void CloseCurrentSymbolPositions()
+{
+   double net_pl=0.0;
+   int count=GetSymbolFloatingPL(net_pl);
+   if(count<=0) return;
+   string question="Close all "+IntegerToString(count)+" open position(s) for "+_Symbol+"?";
+   if(MessageBox(question,"Confirm close positions",MB_YESNO|MB_ICONWARNING)!=IDYES) return;
+   g_trade.SetAsyncMode(false);
+   int closed=0;
+   for(int i=PositionsTotal()-1;i>=0;i--)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0 || PositionGetString(POSITION_SYMBOL)!=_Symbol) continue;
+      if(g_trade.PositionClose(ticket)) closed++;
+      else Print("DrawingTools: failed to close position #",ticket,
+                 " for ",_Symbol,". Retcode=",g_trade.ResultRetcode(),
+                 " ",g_trade.ResultRetcodeDescription());
+   }
+   Print("DrawingTools: close request completed for ",_Symbol,
+         ". Successfully closed: ",closed,"/",count);
+   UpdateRRFloatingPL();
+}
+void CreateBookmarkControls()
+{
+   if(ObjectFind(0,"TVBOOKMARK_NEXT")>=0) ObjectDelete(0,"TVBOOKMARK_NEXT");
+   if(!ObjectCreate(0,"TVBOOKMARK_NEXT",OBJ_BUTTON,0,0,0)) return;
+   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_XDISTANCE,10);
+   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_YDISTANCE,18);
+   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_XSIZE,72);
+   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_YSIZE,22);
+   ObjectSetString(0,"TVBOOKMARK_NEXT",OBJPROP_TEXT,"Bookmark >");
+   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_FONTSIZE,8);
+   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_SELECTABLE,true);
+   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_HIDDEN,false);
+   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_STATE,false);
+}
+void AddPriceBookmark(datetime when)
+{
+   g_seq++;
+   string name=BOOKMARK_PREFIX+IntegerToString((int)ChartID())+"_"+
+               IntegerToString((int)TimeLocal())+"_"+IntegerToString(g_seq);
+   if(!ObjectCreate(0,name,OBJ_VLINE,0,when,0.0)) return;
+   ENUM_TIMEFRAMES tf=(ENUM_TIMEFRAMES)_Period;
+   color clr=TFColor(tf);
+   ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
+   ObjectSetInteger(0,name,OBJPROP_WIDTH,2);
+   ObjectSetInteger(0,name,OBJPROP_STYLE,STYLE_DASH);
+   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
+   ObjectSetInteger(0,name,OBJPROP_SELECTED,false);
+   ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
+   ObjectSetInteger(0,name,OBJPROP_BACK,false);
+   string label=name+"_TXT";
+   double top=ChartGetDouble(0,CHART_PRICE_MAX,0);
+   if(!ObjectCreate(0,label,OBJ_TEXT,0,when,top)) return;
+   ObjectSetString(0,label,OBJPROP_TEXT,TFName(tf));
+   ObjectSetString(0,label,OBJPROP_FONT,InpLabelFont);
+   ObjectSetInteger(0,label,OBJPROP_FONTSIZE,InpLabelFontSize);
+   ObjectSetInteger(0,label,OBJPROP_COLOR,clr);
+   ObjectSetInteger(0,label,OBJPROP_ANCHOR,ANCHOR_LEFT_UPPER);
+   ObjectSetInteger(0,label,OBJPROP_SELECTABLE,false);
+   ObjectSetInteger(0,label,OBJPROP_HIDDEN,false);
+   g_bookmark_cursor=name;
+   g_bookmark_active=false;
+   ChartRedraw(0);
+}
+void NavigateToBookmark(string name)
+{
+   if(ObjectFind(0,name)<0) return;
+   datetime when=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,0);
+   int shift=iBarShift(_Symbol,(ENUM_TIMEFRAMES)_Period,when,false);
+   if(shift<0) return;
+   int bars=Bars(_Symbol,(ENUM_TIMEFRAMES)_Period);
+   int visible=(int)ChartGetInteger(0,CHART_VISIBLE_BARS);
+   int first=(int)MathMax(0,bars-1-shift-visible/2);
+   ChartSetInteger(0,CHART_AUTOSCROLL,false);
+   ChartNavigate(0,CHART_BEGIN,first);
+   g_bookmark_cursor=name;
+   ChartRedraw(0);
+}
+void NavigateNextBookmark()
+{
+   string names[];
+   datetime times[];
+   int total=ObjectsTotal(0,-1,-1);
+   for(int i=0;i<total;i++)
+   {
+      string name=ObjectName(0,i,-1,-1);
+      if(StringFind(name,BOOKMARK_PREFIX)!=0 || EndsWith(name,"_TXT")) continue;
+      int n=ArraySize(names);
+      ArrayResize(names,n+1); ArrayResize(times,n+1);
+      names[n]=name;
+      times[n]=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,0);
+   }
+   int count=ArraySize(names);
+   if(count<=0) return;
+   for(int i=0;i<count-1;i++)
+      for(int j=i+1;j<count;j++)
+         if(times[j]<times[i])
+         {
+            datetime tt=times[i]; times[i]=times[j]; times[j]=tt;
+            string nn=names[i]; names[i]=names[j]; names[j]=nn;
+         }
+   int next=0;
+   for(int i=0;i<count;i++)
+      if(names[i]==g_bookmark_cursor) { next=(i+1)%count; break; }
+   NavigateToBookmark(names[next]);
+}
+
 void OnTimer()
 {
    if(ArraySize(g_rr_sound_queue)>0)
@@ -560,11 +759,8 @@ void OnTimer()
          g_rr_sound_queue[i-1]=g_rr_sound_queue[i];
       ArrayResize(g_rr_sound_queue,ArraySize(g_rr_sound_queue)-1);
    }
-   if(ArraySize(g_rr_sound_queue)==0)
-   {
-      EventKillTimer();
-      g_rr_sound_timer_active=false;
-   }
+   if(ArraySize(g_rr_sound_queue)==0) g_rr_sound_timer_active=false;
+   UpdateRRFloatingPL();
 }
 int VolumeDigits(double step)
 {
@@ -1046,6 +1242,7 @@ void DrawRiskReward(datetime stop_time,double stop_price)
    CreateRRLine(base+"_REWARD",t1,t2,far_tp,InpRewardColor,width,false);
    CreateRRLine(base+"_ENTRY",t1,t2,g_rr_entry_price,InpEntryColor,width,false);
    ObjectSetString(0,base+"_ENTRY",OBJPROP_TOOLTIP,"RR_LEVELS="+IntegerToString(levels));
+   g_rr_latest_base=base;
    double initial_volume=CalculateRRVolume(g_rr_entry_price,stop_price);
    int volume_digits=VolumeDigits(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP));
    string entry_caption="Entry ("+DoubleToString(initial_volume,volume_digits)+")";
@@ -1064,6 +1261,7 @@ void DrawRiskReward(datetime stop_time,double stop_price)
    CacheRRGroupObjects(base);
    RefreshRRAlertLines();
    ShowRRConfigPanel(base,levels);
+   UpdateRRFloatingPL();
    ChartRedraw(0);
 }
 
@@ -1141,6 +1339,9 @@ int OnInit()
    // selected stop line continuously while it is being dragged.
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,true);
    FindIndicatorWindows();
+   g_rr_latest_base=LatestRRGroupOnChart();
+   CreateBookmarkControls();
+   EventSetTimer(1);
    RefreshRRAlertLines();
    HideRSI();
    HideMACD();
@@ -1151,7 +1352,7 @@ void OnDeinit(const int reason)
 {
    g_rr_active=false;
    g_rr_dragging=false;
-   if(g_rr_sound_timer_active) EventKillTimer();
+   EventKillTimer();
    g_rr_sound_timer_active=false;
    ArrayResize(g_rr_sound_queue,0);
    HideRRConfigPanel();
@@ -1194,6 +1395,13 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       return;
    }
    // Click the chart first to give it focus, then press the configured draw key.
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpBookmarkKey))
+   {
+      g_bookmark_active=!g_bookmark_active;
+      g_active=false;
+      ChartRedraw(0);
+      return;
+   }
    if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpDrawKey))
    {
       g_active=!g_active;
@@ -1293,6 +1501,13 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       FinishRiskReward((int)lp,(int)dp);
       return;
    }
+   if(id==CHARTEVENT_CLICK && g_bookmark_active)
+   {
+      datetime mark_time; double mark_price; int sub=0;
+      if(ChartXYToTimePrice(0,(int)lp,(int)dp,sub,mark_time,mark_price))
+         AddPriceBookmark(mark_time);
+      return;
+   }
    if(id==CHARTEVENT_CLICK && g_active)
    {
       datetime t;
@@ -1300,6 +1515,16 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       int sub=0;
       if(ChartXYToTimePrice(0,(int)lp,(int)dp,sub,t,price))
          DrawHorizontal(t,price);
+      return;
+   }
+   if(id==CHARTEVENT_OBJECT_CLICK && sp=="TVBOOKMARK_NEXT")
+   {
+      NavigateNextBookmark();
+      return;
+   }
+   if(id==CHARTEVENT_OBJECT_CLICK && StringFind(sp,"TVRR_DIAG_")==0 && EndsWith(sp,"_CLOSE_X"))
+   {
+      CloseCurrentSymbolPositions();
       return;
    }
    if(id==CHARTEVENT_OBJECT_CLICK && sp=="TVRR_CFG_MINUS")
@@ -1318,6 +1543,26 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
    {
       ApplyRRGroupLevels(g_rr_config_base,g_rr_config_levels);
       HideRRConfigPanel();
+      return;
+   }
+   if(id==CHARTEVENT_OBJECT_DELETE && StringFind(sp,BOOKMARK_PREFIX)==0)
+   {
+      string paired=EndsWith(sp,"_TXT") ? StringSubstr(sp,0,StringLen(sp)-4) : sp+"_TXT";
+      if(ObjectFind(0,paired)>=0) ObjectDelete(0,paired);
+      if(g_bookmark_cursor==sp || g_bookmark_cursor==paired) g_bookmark_cursor="";
+      return;
+   }
+   if((id==CHARTEVENT_OBJECT_DRAG || id==CHARTEVENT_OBJECT_CHANGE) &&
+      StringFind(sp,BOOKMARK_PREFIX)==0 && !EndsWith(sp,"_TXT"))
+   {
+      string label=sp+"_TXT";
+      if(ObjectFind(0,label)>=0)
+      {
+         datetime when=(datetime)ObjectGetInteger(0,sp,OBJPROP_TIME,0);
+         double top=ChartGetDouble(0,CHART_PRICE_MAX,0);
+         ObjectMove(0,label,0,when,top);
+      }
+      ChartRedraw(0);
       return;
    }
    // Deleting an RR object only rebuilds the alert cache; it never deletes siblings.
