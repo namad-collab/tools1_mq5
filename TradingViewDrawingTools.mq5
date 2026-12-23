@@ -1504,8 +1504,6 @@ void ShowIndicatorHelp()
 
 int OnInit()
 {
-   // Explicitly enable object-click events so the RR close control can receive clicks.
-   ChartSetInteger(0,CHART_EVENT_OBJECT_CLICK,true);
    // Clean up the legacy help button from earlier indicator builds.
    ObjectDelete(0,HelpPanelBase()+"_OPEN");
    // Enable object-deletion notifications so deleting a line also removes its paired text.
