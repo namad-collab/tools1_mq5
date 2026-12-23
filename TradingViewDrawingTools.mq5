@@ -370,7 +370,7 @@ void CreateRRLabel(string name,string caption,datetime t,double price,color clr)
    ObjectSetString(0,name,OBJPROP_TEXT,caption);
    ObjectSetString(0,name,OBJPROP_FONT,InpLabelFont);
    int label_font_size=InpLabelFontSize;
-   if(EndsWith(name,"_ENTRY_TXT")) label_font_size+=3;
+   if(EndsWith(name,"_ENTRY_TXT")) label_font_size+=2;
    ObjectSetInteger(0,name,OBJPROP_FONTSIZE,label_font_size);
    ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
    ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_LEFT);
@@ -630,7 +630,7 @@ void SetRRTextObject(string name,string caption,datetime t,double price,color cl
    }
    else if(EndsWith(name,"_PL_TXT"))
    {
-      ObjectSetInteger(0,name,OBJPROP_FONTSIZE,(int)MathMax(16,InpLabelFontSize+5));
+      ObjectSetInteger(0,name,OBJPROP_FONTSIZE,(int)MathMax(10,InpLabelFontSize+4));
       ObjectSetString(0,name,OBJPROP_FONT,"Arial");
    }
    ObjectMove(0,name,0,t,price);
