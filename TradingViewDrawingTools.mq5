@@ -118,6 +118,7 @@ input string InpRiskRewardKey="Q";
 input string InpBookmarkKey="B";
 input string InpBookmarkPreviousKey="S";
 input string InpBookmarkNextKey="D";
+input string InpHelpKey="H";
 
 enum ENUM_RR_RISK_MODE
 {
@@ -1337,7 +1338,7 @@ void ShowIndicatorHelp()
    string msg="راهنمای اندیکاتور\n";
    msg+="====================\n\n";
    msg+="میانبرهای صفحه‌کلید (طبق تنظیمات فعلی):\n";
-   msg+="H : نمایش همین راهنما\n";
+   msg+=InpHelpKey+" : نمایش همین راهنما\n";
    msg+=InpDrawKey+" : فعال/غیرفعال کردن رسم خط افقی؛ سپس روی چارت کلیک کنید\n";
    msg+=InpRiskRewardKey+" : فعال/غیرفعال کردن ابزار Risk/Reward؛ با کشیدن ماوس رسم کنید\n";
    msg+=InpBookmarkKey+" : فعال/غیرفعال کردن ثبت بوکمارک؛ سپس روی چارت کلیک کنید\n";
@@ -1403,10 +1404,8 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
-   // Configurable shortcuts: each indicator pane toggles independently.
-   // H is handled by its virtual-key code as well as the normalized
-   // shortcut helper, so upper/lower-case keyboard layouts are accepted.
-   if(id==CHARTEVENT_KEYDOWN && (lp==72 || lp==104 || KeyPressed(lp,"H")))
+   // Help uses its own configurable shortcut from the indicator inputs.
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpHelpKey))
    {
       ShowIndicatorHelp();
       return;
