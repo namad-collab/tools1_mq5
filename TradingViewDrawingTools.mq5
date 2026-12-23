@@ -637,7 +637,7 @@ void UpdateRRFloatingPL()
    int sec=PeriodSeconds((ENUM_TIMEFRAMES)_Period);
    if(sec<=0) sec=60;
    color pl_color=(net_pl>=0.0 ? clrLimeGreen : clrTomato);
-   string amount=(net_pl>0.0 ? "+" : "")+DoubleToString(net_pl,2);
+   string amount=(net_pl>=0.0 ? "+" : "")+DoubleToString(net_pl,2);
    SetRRTextObject(pl_name,"("+amount+")",t+(datetime)(sec*2),price,pl_color);
    SetRRTextObject(close_name,"×",t+(datetime)(sec*9),price,clrTomato);
 }
