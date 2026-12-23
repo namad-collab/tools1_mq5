@@ -1246,7 +1246,7 @@ void DrawRiskReward(datetime stop_time,double stop_price)
    int volume_digits=VolumeDigits(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP));
    string entry_caption="Entry ("+DoubleToString(initial_volume,volume_digits)+")";
    CreateRRLabel(base+"_ENTRY_TXT",entry_caption,t2,g_rr_entry_price,InpEntryColor);
-   CreateRRLabel(base+"_SL_TXT","SL ("+IntegerToString((int)ChartID())+")",t2,stop_price,InpRiskColor);
+   CreateRRLabel(base+"_SL_TXT","SL ("+DoubleToString(stop_price,_Digits)+")",t2,stop_price,InpRiskColor);
    double half_price=(g_rr_entry_price+stop_price)*0.5;
    CreateRRLine(base+"_HALF",t1,t2,half_price,clrSilver,width,true);
    CreateRRLabel(base+"_HALF_TXT","HALF",t2,half_price,clrSilver);
