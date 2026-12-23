@@ -1333,10 +1333,23 @@ void EnforceHorizontal(string name)
 }
 
 
+string HelpPanelBase()
+{
+   return "TVHELP_"+IntegerToString((int)ChartID());
+}
+void HideIndicatorHelp()
+{
+   string base=HelpPanelBase();
+   ObjectDelete(0,base+"_BG");
+   ObjectDelete(0,base+"_TEXT");
+   ObjectDelete(0,base+"_CLOSE");
+   ChartRedraw(0);
+}
 void ShowIndicatorHelp()
 {
+   string base=HelpPanelBase();
+   HideIndicatorHelp();
    string msg="راهنمای اندیکاتور\n";
-   msg+="====================\n\n";
    msg+="میانبرهای صفحه‌کلید (طبق تنظیمات فعلی):\n";
    msg+=InpHelpKey+" : نمایش همین راهنما\n";
    msg+=InpDrawKey+" : فعال/غیرفعال کردن رسم خط افقی؛ سپس روی چارت کلیک کنید\n";
@@ -1351,13 +1364,51 @@ void ShowIndicatorHelp()
    msg+="- خط HALF برای جابه‌جایی گروه از نقطه میانی است.\n";
    msg+="- پنل + و - تعداد تارگت‌ها را تغییر می‌دهد؛ OK اعمال می‌کند.\n";
    msg+="- حجم پیشنهادی بر اساس درصد ریسک یا مبلغ ثابت تنظیم‌شده محاسبه می‌شود.\n";
-   msg+="- سود/زیان شناور و علامت × فقط برای پوزیشن‌های همین نماد نمایش داده می‌شود؛ × بستن پوزیشن‌ها را پس از تأیید درخواست می‌کند.\n\n";
+   msg+="- سود/زیان شناور و علامت × فقط برای پوزیشن‌های همین نماد نمایش داده می‌شود.\n\n";
    msg+="هشدارهای صوتی:\n";
    msg+="- فقط آخرین ابزار Risk/Reward رسم‌شده بررسی می‌شود.\n";
    msg+="- آلارم فقط در صورت وجود حداقل یک پوزیشن باز از نماد همین چارت فعال است.\n";
-   msg+="- تعداد تکرار و صدای SL، تارگت‌های عادی و تارگت نهایی از تنظیمات اندیکاتور قابل تغییر است.\n\n";
-   msg+="برای تغییر میانبرها، مقادیر بخش Keyboard Shortcuts را در تنظیمات اندیکاتور تغییر دهید.";
-   MessageBox(msg,"راهنمای فارسی اندیکاتور",MB_OK|MB_ICONINFORMATION);
+   msg+="- صدای هشدارها و تعداد تکرار از تنظیمات اندیکاتور قابل تغییر است.\n\n";
+   msg+="برای بستن این پنل، روی × در گوشه بالا کلیک کنید.";
+
+   if(!ObjectCreate(0,base+"_BG",OBJ_RECTANGLE_LABEL,0,0,0))
+      Print("DrawingTools: could not create help panel background. Error=",GetLastError());
+   ObjectSetInteger(0,base+"_BG",OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_XDISTANCE,12);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_YDISTANCE,20);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_XSIZE,590);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_YSIZE,390);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_BGCOLOR,C'35,39,48');
+   ObjectSetInteger(0,base+"_BG",OBJPROP_COLOR,clrSilver);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_BORDER_TYPE,BORDER_FLAT);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_BACK,false);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_SELECTABLE,false);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_HIDDEN,true);
+
+   if(!ObjectCreate(0,base+"_TEXT",OBJ_LABEL,0,0,0))
+      Print("DrawingTools: could not create help panel text. Error=",GetLastError());
+   ObjectSetInteger(0,base+"_TEXT",OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,base+"_TEXT",OBJPROP_XDISTANCE,26);
+   ObjectSetInteger(0,base+"_TEXT",OBJPROP_YDISTANCE,34);
+   ObjectSetInteger(0,base+"_TEXT",OBJPROP_COLOR,clrWhite);
+   ObjectSetInteger(0,base+"_TEXT",OBJPROP_FONTSIZE,9);
+   ObjectSetString(0,base+"_TEXT",OBJPROP_FONT,"Arial");
+   ObjectSetString(0,base+"_TEXT",OBJPROP_TEXT,msg);
+   ObjectSetInteger(0,base+"_TEXT",OBJPROP_ANCHOR,ANCHOR_LEFT_UPPER);
+   ObjectSetInteger(0,base+"_TEXT",OBJPROP_SELECTABLE,false);
+   ObjectSetInteger(0,base+"_TEXT",OBJPROP_HIDDEN,true);
+
+   if(!ObjectCreate(0,base+"_CLOSE",OBJ_LABEL,0,0,0))
+      Print("DrawingTools: could not create help panel close control. Error=",GetLastError());
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_XDISTANCE,575);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_YDISTANCE,22);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_COLOR,clrWhite);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_FONTSIZE,14);
+   ObjectSetString(0,base+"_CLOSE",OBJPROP_TEXT,"×");
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_SELECTABLE,true);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_HIDDEN,true);
+   ChartRedraw(0);
 }
 
 int OnInit()
@@ -1387,6 +1438,7 @@ void OnDeinit(const int reason)
    g_rr_sound_timer_active=false;
    ArrayResize(g_rr_sound_queue,0);
    HideRRConfigPanel();
+   HideIndicatorHelp();
    ClearRRPreview();
    SetRRChartLock(false);
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,g_mouse_move_original);
@@ -1404,6 +1456,11 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
+   if(id==CHARTEVENT_OBJECT_CLICK && sp==HelpPanelBase()+"_CLOSE")
+   {
+      HideIndicatorHelp();
+      return;
+   }
    // Help uses its own configurable shortcut from the indicator inputs.
    if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpHelpKey))
    {
