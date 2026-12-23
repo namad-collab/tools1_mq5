@@ -626,7 +626,10 @@ void SetRRTextObject(string name,string caption,datetime t,double price,color cl
    {
       ObjectSetInteger(0,name,OBJPROP_FONTSIZE,32);
       ObjectSetString(0,name,OBJPROP_FONT,"Arial");
+      ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_CENTER);
       ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
+      ObjectSetInteger(0,name,OBJPROP_HIDDEN,false);
+      ObjectSetInteger(0,name,OBJPROP_BACK,false);
    }
    else if(EndsWith(name,"_PL_TXT"))
    {
@@ -664,6 +667,24 @@ void UpdateRRFloatingPL()
    SetRRTextObject(pl_name,"("+amount+")",t+(datetime)(sec*2),price-label_gap,pl_color);
    // Keep the close control beside the P/L, not several bars away; give it top click priority.
    SetRRTextObject(close_name,"×",t+(datetime)(sec*3),price+label_gap,clrTomato);
+}
+string FindCloseControlAtXY(int x,int y)
+{
+   string prefix="TVRR_DIAG_"+IntegerToString((int)ChartID())+"_";
+   int total=ObjectsTotal(0,-1,-1);
+   for(int i=0;i<total;i++)
+   {
+      string name=ObjectName(0,i,-1,-1);
+      if(StringFind(name,prefix)!=0 || !EndsWith(name,"_CLOSE_X")) continue;
+      datetime when=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,0);
+      double price=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
+      int object_x=0,object_y=0;
+      if(!ChartTimePriceToXY(0,0,when,price,object_x,object_y)) continue;
+      // Use a generous hit area around the visible close glyph.
+      if(MathAbs(x-object_x)<=24 && MathAbs(y-object_y)<=24)
+         return StringSubstr(name,0,StringLen(name)-StringLen("_CLOSE_X"));
+   }
+   return "";
 }
 void CloseCurrentSymbolPositions()
 {
@@ -1508,6 +1529,16 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
+   if(id==CHARTEVENT_CLICK)
+   {
+      string close_base=FindCloseControlAtXY((int)lp,(int)dp);
+      if(close_base!="")
+      {
+         Print("DrawingTools: close control hit-tested for ",_Symbol);
+         CloseCurrentSymbolPositions();
+         return;
+      }
+   }
    if(id==CHARTEVENT_OBJECT_CLICK && sp==HelpPanelBase()+"_CLOSE")
    {
       HideIndicatorHelp();
