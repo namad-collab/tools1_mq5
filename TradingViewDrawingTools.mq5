@@ -626,6 +626,11 @@ void SetRRTextObject(string name,string caption,datetime t,double price,color cl
       ObjectSetString(0,name,OBJPROP_FONT,"Arial");
       ObjectSetInteger(0,name,OBJPROP_SELECTABLE,true);
    }
+   else if(EndsWith(name,"_PL_TXT"))
+   {
+      ObjectSetInteger(0,name,OBJPROP_FONTSIZE,(int)MathMax(16,InpLabelFontSize+5));
+      ObjectSetString(0,name,OBJPROP_FONT,"Arial");
+   }
    ObjectMove(0,name,0,t,price);
    ObjectSetString(0,name,OBJPROP_TEXT,caption);
    ObjectSetInteger(0,name,OBJPROP_COLOR,clr);
@@ -653,7 +658,7 @@ void UpdateRRFloatingPL()
    color pl_color=(net_pl>=0.0 ? clrLimeGreen : clrTomato);
    string amount=(net_pl>=0.0 ? "+" : "")+DoubleToString(net_pl,2);
    // Separate volume, P/L and close controls vertically so their captions never overlap.
-   double label_gap=MathMax(_Point*20.0,SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE)*2.0);
+   double label_gap=MathMax(_Point*50.0,SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE)*5.0);
    SetRRTextObject(pl_name,"("+amount+")",t+(datetime)(sec*2),price-label_gap,pl_color);
    // Keep the close control beside the P/L, not several bars away; give it top click priority.
    SetRRTextObject(close_name,"×",t+(datetime)(sec*3),price+label_gap,clrTomato);
