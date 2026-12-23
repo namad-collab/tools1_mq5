@@ -658,7 +658,7 @@ void UpdateRRFloatingPL()
    color pl_color=(net_pl>=0.0 ? clrLimeGreen : clrTomato);
    string amount=(net_pl>=0.0 ? "+" : "")+DoubleToString(net_pl,2);
    // Separate volume, P/L and close controls vertically so their captions never overlap.
-   double label_gap=MathMax(_Point*50.0,SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE)*5.0);
+   double label_gap=MathMax(_Point*150.0,SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE)*15.0);
    SetRRTextObject(pl_name,"("+amount+")",t+(datetime)(sec*2),price-label_gap,pl_color);
    // Keep the close control beside the P/L, not several bars away; give it top click priority.
    SetRRTextObject(close_name,"×",t+(datetime)(sec*3),price+label_gap,clrTomato);
