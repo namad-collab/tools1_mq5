@@ -326,10 +326,10 @@ void SetRRChartLock(bool locked)
          g_keyboard_control_original=(bool)ChartGetInteger(0,CHART_KEYBOARD_CONTROL);
          g_keyboard_control_locked=true;
       }
-      // Re-apply while the tool is armed so another chart program cannot
-      // silently re-enable native chart panning during the drawing gesture.
+      // Lock mouse panning while drawing, but keep chart keyboard
+      // events enabled so configured shortcuts (including H for Help)
+      // continue to reach OnChartEvent.
       ChartSetInteger(0,CHART_MOUSE_SCROLL,false);
-      ChartSetInteger(0,CHART_KEYBOARD_CONTROL,false);
    }
    else
    {
@@ -1404,7 +1404,9 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
    // Configurable shortcuts: each indicator pane toggles independently.
-   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,"H"))
+   // H is handled by its virtual-key code as well as the normalized
+   // shortcut helper, so upper/lower-case keyboard layouts are accepted.
+   if(id==CHARTEVENT_KEYDOWN && (lp==72 || lp==104 || KeyPressed(lp,"H")))
    {
       ShowIndicatorHelp();
       return;
