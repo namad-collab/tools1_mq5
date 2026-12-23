@@ -103,6 +103,7 @@ string g_rr_latest_base="";
 bool g_bookmark_active=false;
 string g_bookmark_cursor="";
 string BOOKMARK_PREFIX="TVBOOKMARK_";
+string BOOKMARK_END="__TVBOOKMARK_END__";
 
 int g_rsi_window=-1, g_macd_window=-1;
 int g_rsi_original_height=0, g_macd_original_height=0;
@@ -115,6 +116,8 @@ input string InpMACDKey="A";
 input string InpRSIKey="Z";
 input string InpRiskRewardKey="Q";
 input string InpBookmarkKey="B";
+input string InpBookmarkPreviousKey="S";
+input string InpBookmarkNextKey="D";
 
 enum ENUM_RR_RISK_MODE
 {
@@ -663,21 +666,6 @@ void CloseCurrentSymbolPositions()
          ". Successfully closed: ",closed,"/",count);
    UpdateRRFloatingPL();
 }
-void CreateBookmarkControls()
-{
-   if(ObjectFind(0,"TVBOOKMARK_NEXT")>=0) ObjectDelete(0,"TVBOOKMARK_NEXT");
-   if(!ObjectCreate(0,"TVBOOKMARK_NEXT",OBJ_BUTTON,0,0,0)) return;
-   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_CORNER,CORNER_LEFT_UPPER);
-   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_XDISTANCE,10);
-   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_YDISTANCE,18);
-   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_XSIZE,72);
-   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_YSIZE,22);
-   ObjectSetString(0,"TVBOOKMARK_NEXT",OBJPROP_TEXT,"Bookmark >");
-   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_FONTSIZE,8);
-   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_SELECTABLE,true);
-   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_HIDDEN,false);
-   ObjectSetInteger(0,"TVBOOKMARK_NEXT",OBJPROP_STATE,false);
-}
 void AddPriceBookmark(datetime when)
 {
    g_seq++;
@@ -721,7 +709,7 @@ void NavigateToBookmark(string name)
    g_bookmark_cursor=name;
    ChartRedraw(0);
 }
-void NavigateNextBookmark()
+void NavigateBookmark(int direction)
 {
    string names[];
    datetime times[];
@@ -736,7 +724,6 @@ void NavigateNextBookmark()
       times[n]=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,0);
    }
    int count=ArraySize(names);
-   if(count<=0) return;
    for(int i=0;i<count-1;i++)
       for(int j=i+1;j<count;j++)
          if(times[j]<times[i])
@@ -744,10 +731,22 @@ void NavigateNextBookmark()
             datetime tt=times[i]; times[i]=times[j]; times[j]=tt;
             string nn=names[i]; names[i]=names[j]; names[j]=nn;
          }
-   int next=0;
+
+   // The chart end is a virtual bookmark: it is navigable but has no line or label.
+   int current=count;
    for(int i=0;i<count;i++)
-      if(names[i]==g_bookmark_cursor) { next=(i+1)%count; break; }
-   NavigateToBookmark(names[next]);
+      if(names[i]==g_bookmark_cursor) { current=i; break; }
+   int total_items=count+1;
+   int target=(current+direction+total_items)%total_items;
+   if(target==count)
+   {
+      ChartSetInteger(0,CHART_AUTOSCROLL,true);
+      ChartNavigate(0,CHART_END,0);
+      g_bookmark_cursor=BOOKMARK_END;
+      ChartRedraw(0);
+      return;
+   }
+   NavigateToBookmark(names[target]);
 }
 
 void OnTimer()
@@ -1340,7 +1339,7 @@ int OnInit()
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,true);
    FindIndicatorWindows();
    g_rr_latest_base=LatestRRGroupOnChart();
-   CreateBookmarkControls();
+   g_bookmark_cursor=BOOKMARK_END;
    EventSetTimer(1);
    RefreshRRAlertLines();
    HideRSI();
@@ -1392,6 +1391,16 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       SetMouseMoveTracking(g_rr_active);
       SetRRChartLock(g_rr_active);
       ChartRedraw(0);
+      return;
+   }
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpBookmarkPreviousKey))
+   {
+      NavigateBookmark(-1);
+      return;
+   }
+   if(id==CHARTEVENT_KEYDOWN && KeyPressed(lp,InpBookmarkNextKey))
+   {
+      NavigateBookmark(1);
       return;
    }
    // Click the chart first to give it focus, then press the configured draw key.
@@ -1515,11 +1524,6 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       int sub=0;
       if(ChartXYToTimePrice(0,(int)lp,(int)dp,sub,t,price))
          DrawHorizontal(t,price);
-      return;
-   }
-   if(id==CHARTEVENT_OBJECT_CLICK && sp=="TVBOOKMARK_NEXT")
-   {
-      NavigateNextBookmark();
       return;
    }
    if(id==CHARTEVENT_OBJECT_CLICK && StringFind(sp,"TVRR_DIAG_")==0 && EndsWith(sp,"_CLOSE_X"))
