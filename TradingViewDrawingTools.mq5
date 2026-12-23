@@ -1354,6 +1354,12 @@ void HideIndicatorHelp()
    }
    ChartRedraw(0);
 }
+string HelpLTR(string value)
+{
+   // Unicode LTR isolate preserves English token order inside Persian RTL text.
+   return ShortToString(0x2066)+value+ShortToString(0x2069);
+}
+
 void ShowIndicatorHelp()
 {
    string base=HelpPanelBase();
@@ -1364,20 +1370,20 @@ void ShowIndicatorHelp()
    #define ADD_HELP_LINE(txt) { int n=ArraySize(lines); ArrayResize(lines,n+1); lines[n]=(txt); }
    ADD_HELP_LINE("راهنمای اندیکاتور - میانبرها و امکانات");
    ADD_HELP_LINE("کلیدهای میانبر (مقادیر از بخش Keyboard Shortcuts خوانده می‌شوند):");
-   ADD_HELP_LINE(InpHelpKey+" : نمایش دوباره این راهنما");
-   ADD_HELP_LINE(InpDrawKey+" : فعال/لغو رسم خط افقی؛ سپس روی محل دلخواه چارت کلیک کنید");
-   ADD_HELP_LINE(InpRiskRewardKey+" : فعال/لغو ابزار Risk/Reward؛ با کشیدن ماوس محدوده را مشخص کنید");
-   ADD_HELP_LINE(InpBookmarkKey+" : فعال/لغو ثبت بوکمارک؛ سپس روی زمان دلخواه کلیک کنید");
-   ADD_HELP_LINE(InpBookmarkPreviousKey+" : رفتن به بوکمارک قبلی");
-   ADD_HELP_LINE(InpBookmarkNextKey+" : رفتن به بوکمارک بعدی و انتهای چارت");
-   ADD_HELP_LINE(InpMACDKey+" : نمایش/مخفی کردن پنل MACD؛ اندیکاتور MACD باید روی چارت باشد");
-   ADD_HELP_LINE(InpRSIKey+" : نمایش/مخفی کردن پنل RSI؛ اندیکاتور RSI باید روی چارت باشد");
+   ADD_HELP_LINE(HelpLTR(InpHelpKey)+" : نمایش دوباره این راهنما");
+   ADD_HELP_LINE(HelpLTR(InpDrawKey)+" : فعال/لغو رسم خط افقی؛ سپس روی محل دلخواه چارت کلیک کنید");
+   ADD_HELP_LINE(HelpLTR(InpRiskRewardKey)+" : فعال/لغو ابزار Risk/Reward؛ با کشیدن ماوس محدوده را مشخص کنید");
+   ADD_HELP_LINE(HelpLTR(InpBookmarkKey)+" : فعال/لغو ثبت بوکمارک؛ سپس روی زمان دلخواه کلیک کنید");
+   ADD_HELP_LINE(HelpLTR(InpBookmarkPreviousKey)+" : رفتن به بوکمارک قبلی");
+   ADD_HELP_LINE(HelpLTR(InpBookmarkNextKey)+" : رفتن به بوکمارک بعدی و انتهای چارت");
+   ADD_HELP_LINE(HelpLTR(InpMACDKey)+" : نمایش/مخفی کردن پنل "+HelpLTR("MACD")+"؛ اندیکاتور MACD باید روی چارت باشد");
+   ADD_HELP_LINE(HelpLTR(InpRSIKey)+" : نمایش/مخفی کردن پنل "+HelpLTR("RSI")+"؛ اندیکاتور RSI باید روی چارت باشد");
    ADD_HELP_LINE("");
-   ADD_HELP_LINE("ابزار Risk/Reward:");
+   ADD_HELP_LINE("ابزار "+HelpLTR("Risk/Reward")+":");
    ADD_HELP_LINE("• با کلید مربوطه ابزار را فعال کنید؛ سپس با ماوس محدوده را رسم کنید.");
-   ADD_HELP_LINE("• خط SL را جابه‌جا کنید تا خطوط گروه و تارگت‌ها هماهنگ شوند.");
-   ADD_HELP_LINE("• خط HALF برای جابه‌جایی گروه از نقطه میانی استفاده می‌شود.");
-   ADD_HELP_LINE("• دکمه‌های + و - تعداد تارگت‌ها را تغییر می‌دهند؛ OK تغییر را اعمال می‌کند.");
+   ADD_HELP_LINE("• خط "+HelpLTR("SL")+" را جابه‌جا کنید تا خطوط گروه و تارگت‌ها هماهنگ شوند.");
+   ADD_HELP_LINE("• خط "+HelpLTR("HALF")+" برای جابه‌جایی گروه از نقطه میانی استفاده می‌شود.");
+   ADD_HELP_LINE("• دکمه‌های + و - تعداد تارگت‌ها را تغییر می‌دهند؛ "+HelpLTR("OK")+" تغییر را اعمال می‌کند.");
    ADD_HELP_LINE("• حجم پیشنهادی بر اساس درصد ریسک یا مبلغ ثابتِ تنظیم‌شده محاسبه می‌شود.");
    ADD_HELP_LINE("• نمایش سود/زیان شناور و × بستن پوزیشن‌ها فقط مربوط به نماد همین چارت است.");
    ADD_HELP_LINE("");
@@ -1391,7 +1397,7 @@ void ShowIndicatorHelp()
 
    if(!ObjectCreate(0,base+"_BG",OBJ_RECTANGLE_LABEL,0,0,0))
       Print("DrawingTools: help background creation failed. Error=",GetLastError());
-   ObjectSetInteger(0,base+"_BG",OBJPROP_CORNER,CORNER_LEFT_UPPER);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_CORNER,CORNER_RIGHT_UPPER);
    ObjectSetInteger(0,base+"_BG",OBJPROP_XDISTANCE,12);
    ObjectSetInteger(0,base+"_BG",OBJPROP_YDISTANCE,50);
    ObjectSetInteger(0,base+"_BG",OBJPROP_XSIZE,730);
@@ -1411,22 +1417,22 @@ void ShowIndicatorHelp()
          Print("DrawingTools: help line creation failed. Error=",GetLastError());
          continue;
       }
-      ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+      ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_RIGHT_UPPER);
       ObjectSetInteger(0,name,OBJPROP_XDISTANCE,28);
       ObjectSetInteger(0,name,OBJPROP_YDISTANCE,64+i*19);
       ObjectSetInteger(0,name,OBJPROP_COLOR,clrWhite);
       ObjectSetInteger(0,name,OBJPROP_FONTSIZE,10);
       ObjectSetString(0,name,OBJPROP_FONT,"Arial");
       ObjectSetString(0,name,OBJPROP_TEXT,lines[i]);
-      ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_LEFT_UPPER);
+      ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_RIGHT_UPPER);
       ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
       ObjectSetInteger(0,name,OBJPROP_HIDDEN,true);
    }
 
    if(!ObjectCreate(0,base+"_CLOSE",OBJ_LABEL,0,0,0))
       Print("DrawingTools: help close control creation failed. Error=",GetLastError());
-   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_CORNER,CORNER_LEFT_UPPER);
-   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_XDISTANCE,715);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_CORNER,CORNER_RIGHT_UPPER);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_XDISTANCE,15);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_YDISTANCE,52);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_COLOR,clrWhite);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_FONTSIZE,14);
