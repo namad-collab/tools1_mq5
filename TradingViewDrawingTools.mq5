@@ -646,13 +646,13 @@ void UpdateRRFloatingPL()
       g_rr_latest_base=LatestRRGroupOnChart();
    string base=g_rr_latest_base;
    if(base=="") return;
-   string pl_name=base+"_PL_TXT", close_name=base+"_CLOSE_X";
+   string pl_name=base+"_PL_TXT";
    double net_pl=0.0;
    int positions=GetSymbolFloatingPL(net_pl);
    if(positions<=0)
    {
       if(ObjectFind(0,pl_name)>=0) ObjectDelete(0,pl_name);
-      if(ObjectFind(0,close_name)>=0) ObjectDelete(0,close_name);
+      // Position-close control intentionally hidden.
       return;
    }
    string entry_name=base+"_ENTRY";
@@ -665,26 +665,7 @@ void UpdateRRFloatingPL()
    // Separate volume, P/L and close controls vertically so their captions never overlap.
    double label_gap=MathMax(_Point*100.0,SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE)*10.0);
    SetRRTextObject(pl_name,"("+amount+")",t+(datetime)(sec*2),price-label_gap,pl_color);
-   // Keep the close control beside the P/L, not several bars away; give it top click priority.
-   SetRRTextObject(close_name,"×",t+(datetime)(sec*3),price+label_gap,clrTomato);
-}
-string FindCloseControlAtXY(int x,int y)
-{
-   string prefix="TVRR_DIAG_"+IntegerToString((int)ChartID())+"_";
-   int total=ObjectsTotal(0,-1,-1);
-   for(int i=0;i<total;i++)
-   {
-      string name=ObjectName(0,i,-1,-1);
-      if(StringFind(name,prefix)!=0 || !EndsWith(name,"_CLOSE_X")) continue;
-      datetime when=(datetime)ObjectGetInteger(0,name,OBJPROP_TIME,0);
-      double price=ObjectGetDouble(0,name,OBJPROP_PRICE,0);
-      int object_x=0,object_y=0;
-      if(!ChartTimePriceToXY(0,0,when,price,object_x,object_y)) continue;
-      // Use a generous hit area around the visible close glyph.
-      if(MathAbs(x-object_x)<=24 && MathAbs(y-object_y)<=24)
-         return StringSubstr(name,0,StringLen(name)-StringLen("_CLOSE_X"));
-   }
-   return "";
+   // Position-close control intentionally hidden.
 }
 void CloseCurrentSymbolPositions()
 {
@@ -1080,6 +1061,7 @@ void SyncRRGroupFromMaster(string master)
    MoveRRObject(base+"_ENTRY",t1,entry,t2,entry);
    MoveRRObject(base+"_ENTRY_TXT",t2,entry,t2,entry);
    MoveRRObject(base+"_SL_TXT",t2,stop,t2,stop);
+   ObjectSetString(0,base+"_SL_TXT",OBJPROP_TEXT,"SL ("+DoubleToString(stop,_Digits)+")");
    double half=(entry+stop)*0.5;
    MoveRRObject(base+"_HALF",t1,half,t2,half);
    MoveRRObject(base+"_HALF_TXT",t2,half,t2,half);
@@ -1550,16 +1532,6 @@ int OnCalculate(const int rates_total,const int prev_calculated,const datetime &
 }
 void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
 {
-   if(id==CHARTEVENT_CLICK)
-   {
-      string close_base=FindCloseControlAtXY((int)lp,(int)dp);
-      if(close_base!="")
-      {
-         Print("DrawingTools: close control hit-tested for ",_Symbol);
-         CloseCurrentSymbolPositions();
-         return;
-      }
-   }
    if(id==CHARTEVENT_OBJECT_CLICK && sp==HelpPanelBase()+"_CLOSE")
    {
       HideIndicatorHelp();
@@ -1722,13 +1694,6 @@ void OnChartEvent(const int id,const long &lp,const double &dp,const string &sp)
       int sub=0;
       if(ChartXYToTimePrice(0,(int)lp,(int)dp,sub,t,price))
          DrawHorizontal(t,price);
-      return;
-   }
-   if(id==CHARTEVENT_OBJECT_CLICK && StringFind(sp,"TVRR_DIAG_")==0 && EndsWith(sp,"_CLOSE_X"))
-   {
-      ObjectSetInteger(0,sp,OBJPROP_SELECTED,false);
-      Print("DrawingTools: close control clicked for ",_Symbol);
-      CloseCurrentSymbolPositions();
       return;
    }
    if(id==CHARTEVENT_OBJECT_CLICK && sp=="TVRR_CFG_MINUS")
