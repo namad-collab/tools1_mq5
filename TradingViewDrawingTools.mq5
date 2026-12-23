@@ -1343,42 +1343,59 @@ void HideIndicatorHelp()
    ObjectDelete(0,base+"_BG");
    ObjectDelete(0,base+"_TEXT");
    ObjectDelete(0,base+"_CLOSE");
+   // Remove the old graphic help button left behind by earlier builds.
+   ObjectDelete(0,base+"_OPEN");
+   int total=ObjectsTotal(0,0,-1);
+   for(int i=total-1;i>=0;i--)
+   {
+      string name=ObjectName(0,i,0,-1);
+      if(StringFind(name,base+"_LINE_")==0)
+         ObjectDelete(0,name);
+   }
    ChartRedraw(0);
 }
 void ShowIndicatorHelp()
 {
    string base=HelpPanelBase();
    HideIndicatorHelp();
-   string msg="راهنمای اندیکاتور\n";
-   msg+="میانبرهای صفحه‌کلید (طبق تنظیمات فعلی):\n";
-   msg+=InpHelpKey+" : باز کردن دوباره همین راهنما\n";
-   msg+=InpDrawKey+" : شروع/لغو رسم خط افقی؛ پس از فشردن کلید روی محل دلخواه چارت کلیک کنید\n";
-   msg+=InpRiskRewardKey+" : فعال/لغو ابزار Risk/Reward؛ با نگه‌داشتن کلیک و کشیدن ماوس محدوده را رسم کنید\n";
-   msg+=InpBookmarkKey+" : ثبت بوکمارک؛ پس از فشردن کلید روی زمان دلخواه چارت کلیک کنید\n";
-   msg+=InpBookmarkPreviousKey+" : رفتن به بوکمارک قبلی\n";
-   msg+=InpBookmarkNextKey+" : رفتن به بوکمارک بعدی؛ انتهای چارت نیز در پیمایش قرار دارد\n";
-   msg+=InpMACDKey+" : نمایش/مخفی کردن پنل MACD؛ برای استفاده، اندیکاتور MACD باید روی چارت باشد\n";
-   msg+=InpRSIKey+" : نمایش/مخفی کردن پنل RSI؛ برای استفاده، اندیکاتور RSI باید روی چارت باشد\n\n";
-   msg+="ابزار Risk/Reward:\n";
-   msg+="- خط SL را جابه‌جا کنید تا کل گروه و تارگت‌ها هماهنگ شوند.\n";
-   msg+="- خط HALF برای جابه‌جایی گروه از نقطه میانی است.\n";
-   msg+="- پنل + و - تعداد تارگت‌ها را تغییر می‌دهد؛ OK اعمال می‌کند.\n";
-   msg+="- حجم پیشنهادی بر اساس درصد ریسک یا مبلغ ثابت تنظیم‌شده محاسبه می‌شود.\n";
-   msg+="- سود/زیان شناور و علامت × فقط برای پوزیشن‌های همین نماد نمایش داده می‌شود.\n\n";
-   msg+="هشدارهای صوتی:\n";
-   msg+="- فقط آخرین ابزار Risk/Reward رسم‌شده بررسی می‌شود.\n";
-   msg+="- آلارم فقط در صورت وجود حداقل یک پوزیشن باز از نماد همین چارت فعال است.\n";
-   msg+="- صدای هشدارها و تعداد تکرار از تنظیمات اندیکاتور قابل تغییر است.\n\n";
-   msg+="برای بستن راهنما روی × کلیک کنید. برای باز کردن دوباره از کلید راهنما استفاده کنید.\n";
-   msg+="کلیدها از بخش Keyboard Shortcuts در تنظیمات اندیکاتور قابل تغییر هستند."
+
+   string lines[];
+   ArrayResize(lines,0);
+   #define ADD_HELP_LINE(txt) { int n=ArraySize(lines); ArrayResize(lines,n+1); lines[n]=(txt); }
+   ADD_HELP_LINE("راهنمای اندیکاتور - میانبرها و امکانات");
+   ADD_HELP_LINE("کلیدهای میانبر (مقادیر از بخش Keyboard Shortcuts خوانده می‌شوند):");
+   ADD_HELP_LINE(InpHelpKey+" : نمایش دوباره این راهنما");
+   ADD_HELP_LINE(InpDrawKey+" : فعال/لغو رسم خط افقی؛ سپس روی محل دلخواه چارت کلیک کنید");
+   ADD_HELP_LINE(InpRiskRewardKey+" : فعال/لغو ابزار Risk/Reward؛ با کشیدن ماوس محدوده را مشخص کنید");
+   ADD_HELP_LINE(InpBookmarkKey+" : فعال/لغو ثبت بوکمارک؛ سپس روی زمان دلخواه کلیک کنید");
+   ADD_HELP_LINE(InpBookmarkPreviousKey+" : رفتن به بوکمارک قبلی");
+   ADD_HELP_LINE(InpBookmarkNextKey+" : رفتن به بوکمارک بعدی و انتهای چارت");
+   ADD_HELP_LINE(InpMACDKey+" : نمایش/مخفی کردن پنل MACD؛ اندیکاتور MACD باید روی چارت باشد");
+   ADD_HELP_LINE(InpRSIKey+" : نمایش/مخفی کردن پنل RSI؛ اندیکاتور RSI باید روی چارت باشد");
+   ADD_HELP_LINE("");
+   ADD_HELP_LINE("ابزار Risk/Reward:");
+   ADD_HELP_LINE("• با کلید مربوطه ابزار را فعال کنید؛ سپس با ماوس محدوده را رسم کنید.");
+   ADD_HELP_LINE("• خط SL را جابه‌جا کنید تا خطوط گروه و تارگت‌ها هماهنگ شوند.");
+   ADD_HELP_LINE("• خط HALF برای جابه‌جایی گروه از نقطه میانی استفاده می‌شود.");
+   ADD_HELP_LINE("• دکمه‌های + و - تعداد تارگت‌ها را تغییر می‌دهند؛ OK تغییر را اعمال می‌کند.");
+   ADD_HELP_LINE("• حجم پیشنهادی بر اساس درصد ریسک یا مبلغ ثابتِ تنظیم‌شده محاسبه می‌شود.");
+   ADD_HELP_LINE("• نمایش سود/زیان شناور و × بستن پوزیشن‌ها فقط مربوط به نماد همین چارت است.");
+   ADD_HELP_LINE("");
+   ADD_HELP_LINE("هشدارهای صوتی:");
+   ADD_HELP_LINE("• فقط آخرین ابزار Risk/Reward رسم‌شده برای هشدار بررسی می‌شود.");
+   ADD_HELP_LINE("• هشدارها فقط با وجود پوزیشن باز روی نماد همین چارت فعال هستند.");
+   ADD_HELP_LINE("• صدای هشدار و تعداد تکرار هر نوع هشدار از تنظیمات اندیکاتور قابل تغییر است.");
+   ADD_HELP_LINE("");
+   ADD_HELP_LINE("برای بستن راهنما روی × کلیک کنید. با کلید راهنما دوباره باز می‌شود.");
+   #undef ADD_HELP_LINE
 
    if(!ObjectCreate(0,base+"_BG",OBJ_RECTANGLE_LABEL,0,0,0))
-      Print("DrawingTools: could not create help panel background. Error=",GetLastError());
+      Print("DrawingTools: help background creation failed. Error=",GetLastError());
    ObjectSetInteger(0,base+"_BG",OBJPROP_CORNER,CORNER_LEFT_UPPER);
    ObjectSetInteger(0,base+"_BG",OBJPROP_XDISTANCE,12);
    ObjectSetInteger(0,base+"_BG",OBJPROP_YDISTANCE,50);
-   ObjectSetInteger(0,base+"_BG",OBJPROP_XSIZE,590);
-   ObjectSetInteger(0,base+"_BG",OBJPROP_YSIZE,390);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_XSIZE,730);
+   ObjectSetInteger(0,base+"_BG",OBJPROP_YSIZE,470);
    ObjectSetInteger(0,base+"_BG",OBJPROP_BGCOLOR,C'35,39,48');
    ObjectSetInteger(0,base+"_BG",OBJPROP_COLOR,clrSilver);
    ObjectSetInteger(0,base+"_BG",OBJPROP_BORDER_TYPE,BORDER_FLAT);
@@ -1386,23 +1403,30 @@ void ShowIndicatorHelp()
    ObjectSetInteger(0,base+"_BG",OBJPROP_SELECTABLE,false);
    ObjectSetInteger(0,base+"_BG",OBJPROP_HIDDEN,true);
 
-   if(!ObjectCreate(0,base+"_TEXT",OBJ_LABEL,0,0,0))
-      Print("DrawingTools: could not create help panel text. Error=",GetLastError());
-   ObjectSetInteger(0,base+"_TEXT",OBJPROP_CORNER,CORNER_LEFT_UPPER);
-   ObjectSetInteger(0,base+"_TEXT",OBJPROP_XDISTANCE,26);
-   ObjectSetInteger(0,base+"_TEXT",OBJPROP_YDISTANCE,64);
-   ObjectSetInteger(0,base+"_TEXT",OBJPROP_COLOR,clrWhite);
-   ObjectSetInteger(0,base+"_TEXT",OBJPROP_FONTSIZE,9);
-   ObjectSetString(0,base+"_TEXT",OBJPROP_FONT,"Arial");
-   ObjectSetString(0,base+"_TEXT",OBJPROP_TEXT,msg);
-   ObjectSetInteger(0,base+"_TEXT",OBJPROP_ANCHOR,ANCHOR_LEFT_UPPER);
-   ObjectSetInteger(0,base+"_TEXT",OBJPROP_SELECTABLE,false);
-   ObjectSetInteger(0,base+"_TEXT",OBJPROP_HIDDEN,true);
+   for(int i=0;i<ArraySize(lines);i++)
+   {
+      string name=base+"_LINE_"+IntegerToString(i);
+      if(!ObjectCreate(0,name,OBJ_LABEL,0,0,0))
+      {
+         Print("DrawingTools: help line creation failed. Error=",GetLastError());
+         continue;
+      }
+      ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_LEFT_UPPER);
+      ObjectSetInteger(0,name,OBJPROP_XDISTANCE,28);
+      ObjectSetInteger(0,name,OBJPROP_YDISTANCE,64+i*19);
+      ObjectSetInteger(0,name,OBJPROP_COLOR,clrWhite);
+      ObjectSetInteger(0,name,OBJPROP_FONTSIZE,10);
+      ObjectSetString(0,name,OBJPROP_FONT,"Arial");
+      ObjectSetString(0,name,OBJPROP_TEXT,lines[i]);
+      ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_LEFT_UPPER);
+      ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
+      ObjectSetInteger(0,name,OBJPROP_HIDDEN,true);
+   }
 
    if(!ObjectCreate(0,base+"_CLOSE",OBJ_LABEL,0,0,0))
-      Print("DrawingTools: could not create help panel close control. Error=",GetLastError());
+      Print("DrawingTools: help close control creation failed. Error=",GetLastError());
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_CORNER,CORNER_LEFT_UPPER);
-   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_XDISTANCE,575);
+   ObjectSetInteger(0,base+"_CLOSE",OBJPROP_XDISTANCE,715);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_YDISTANCE,52);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_COLOR,clrWhite);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_FONTSIZE,14);
@@ -1414,6 +1438,8 @@ void ShowIndicatorHelp()
 
 int OnInit()
 {
+   // Clean up the legacy help button from earlier indicator builds.
+   ObjectDelete(0,HelpPanelBase()+"_OPEN");
    // Enable object-deletion notifications so deleting a line also removes its paired text.
    ChartSetInteger(0,CHART_EVENT_OBJECT_DELETE,true);
    g_mouse_move_original=(bool)ChartGetInteger(0,CHART_EVENT_MOUSE_MOVE);
@@ -1426,7 +1452,6 @@ int OnInit()
    g_bookmark_cursor=BOOKMARK_END;
    EventSetTimer(1);
    RefreshRRAlertLines();
-   ShowIndicatorHelp();
    HideRSI();
    HideMACD();
    ChartRedraw(0);
@@ -1441,6 +1466,7 @@ void OnDeinit(const int reason)
    ArrayResize(g_rr_sound_queue,0);
    HideRRConfigPanel();
    HideIndicatorHelp();
+   ObjectDelete(0,HelpPanelBase()+"_OPEN");
    ClearRRPreview();
    SetRRChartLock(false);
    ChartSetInteger(0,CHART_EVENT_MOUSE_MOVE,g_mouse_move_original);
