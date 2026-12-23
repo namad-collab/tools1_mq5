@@ -1398,8 +1398,8 @@ void HideIndicatorHelp()
 }
 string HelpLTR(string value)
 {
-   // Unicode LTR isolate preserves English token order inside Persian RTL text.
-   return ShortToString(0x2066)+value+ShortToString(0x2069);
+   // Avoid invisible Unicode direction marks that some MetaTrader fonts render as unreadable glyphs.
+   return "["+value+"]";
 }
 
 void ShowIndicatorHelp()
@@ -1427,14 +1427,14 @@ void ShowIndicatorHelp()
    ADD_HELP_LINE("• خط "+HelpLTR("HALF")+" برای جابه‌جایی گروه از نقطه میانی استفاده می‌شود.");
    ADD_HELP_LINE("• دکمه‌های + و - تعداد تارگت‌ها را تغییر می‌دهند؛ "+HelpLTR("OK")+" تغییر را اعمال می‌کند.");
    ADD_HELP_LINE("• حجم پیشنهادی بر اساس درصد ریسک یا مبلغ ثابتِ تنظیم‌شده محاسبه می‌شود.");
-   ADD_HELP_LINE("• نمایش سود/زیان شناور و × بستن پوزیشن‌ها فقط مربوط به نماد همین چارت است.");
+   ADD_HELP_LINE("• نمایش سود و زیان شناور فقط برای نماد همین چارت انجام می‌شود.");
    ADD_HELP_LINE("");
    ADD_HELP_LINE("هشدارهای صوتی:");
    ADD_HELP_LINE("• فقط آخرین ابزار Risk/Reward رسم‌شده برای هشدار بررسی می‌شود.");
    ADD_HELP_LINE("• هشدارها فقط با وجود پوزیشن باز روی نماد همین چارت فعال هستند.");
    ADD_HELP_LINE("• صدای هشدار و تعداد تکرار هر نوع هشدار از تنظیمات اندیکاتور قابل تغییر است.");
    ADD_HELP_LINE("");
-   ADD_HELP_LINE("برای بستن راهنما روی × کلیک کنید. با کلید راهنما دوباره باز می‌شود.");
+   ADD_HELP_LINE("برای بستن راهنما روی × کلیک کنید. برای نمایش دوباره از کلید راهنما استفاده کنید.");
    #undef ADD_HELP_LINE
 
    if(!ObjectCreate(0,base+"_BG",OBJ_RECTANGLE_LABEL,0,0,0))
@@ -1444,10 +1444,11 @@ void ShowIndicatorHelp()
    ObjectSetInteger(0,base+"_BG",OBJPROP_YDISTANCE,50);
    ObjectSetInteger(0,base+"_BG",OBJPROP_XSIZE,730);
    ObjectSetInteger(0,base+"_BG",OBJPROP_YSIZE,470);
-   ObjectSetInteger(0,base+"_BG",OBJPROP_BGCOLOR,C'35,39,48');
+    ObjectSetInteger(0,base+"_BG",OBJPROP_BGCOLOR,C'12,27,58');
    ObjectSetInteger(0,base+"_BG",OBJPROP_COLOR,clrSilver);
    ObjectSetInteger(0,base+"_BG",OBJPROP_BORDER_TYPE,BORDER_FLAT);
    ObjectSetInteger(0,base+"_BG",OBJPROP_BACK,false);
+    ObjectSetInteger(0,base+"_BG",OBJPROP_ZORDER,900);
    ObjectSetInteger(0,base+"_BG",OBJPROP_SELECTABLE,false);
    ObjectSetInteger(0,base+"_BG",OBJPROP_HIDDEN,true);
 
@@ -1464,7 +1465,8 @@ void ShowIndicatorHelp()
       ObjectSetInteger(0,name,OBJPROP_YDISTANCE,64+i*19);
       ObjectSetInteger(0,name,OBJPROP_COLOR,clrWhite);
       ObjectSetInteger(0,name,OBJPROP_FONTSIZE,10);
-      ObjectSetString(0,name,OBJPROP_FONT,"Arial");
+       ObjectSetString(0,name,OBJPROP_FONT,"Tahoma");
+       ObjectSetInteger(0,name,OBJPROP_ZORDER,901);
       ObjectSetString(0,name,OBJPROP_TEXT,lines[i]);
       ObjectSetInteger(0,name,OBJPROP_ANCHOR,ANCHOR_RIGHT_UPPER);
       ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
@@ -1478,6 +1480,8 @@ void ShowIndicatorHelp()
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_YDISTANCE,52);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_COLOR,clrWhite);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_FONTSIZE,14);
+    ObjectSetString(0,base+"_CLOSE",OBJPROP_FONT,"Tahoma");
+    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_ZORDER,902);
    ObjectSetString(0,base+"_CLOSE",OBJPROP_TEXT,"×");
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_SELECTABLE,true);
    ObjectSetInteger(0,base+"_CLOSE",OBJPROP_HIDDEN,true);
