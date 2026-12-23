@@ -690,22 +690,43 @@ void CloseCurrentSymbolPositions()
 {
    double net_pl=0.0;
    int count=GetSymbolFloatingPL(net_pl);
-   if(count<=0) return;
+   if(count<=0)
+   {
+      Print("DrawingTools: close handler reached, but no open positions were found for chart symbol ",
+            _Symbol,". Terminal PositionsTotal()=",PositionsTotal(),
+            ". Check that the open position belongs to this exact symbol.");
+      return;
+   }
+
    string question="Close all "+IntegerToString(count)+" open position(s) for "+_Symbol+"?";
-   if(MessageBox(question,"Confirm close positions",MB_YESNO|MB_ICONWARNING)!=IDYES) return;
+   Print("DrawingTools: showing close confirmation for ",count,
+         " position(s) on ",_Symbol,".");
+   int answer=MessageBox(question,"Confirm close positions",MB_YESNO|MB_ICONWARNING);
+   Print("DrawingTools: close confirmation returned ",answer,
+         " (IDYES=",IDYES,", IDNO=",IDNO,").");
+   if(answer!=IDYES) return;
+
    g_trade.SetAsyncMode(false);
    int closed=0;
+   int attempted=0;
    for(int i=PositionsTotal()-1;i>=0;i--)
    {
       ulong ticket=PositionGetTicket(i);
-      if(ticket==0 || PositionGetString(POSITION_SYMBOL)!=_Symbol) continue;
+      if(ticket==0 || !PositionSelectByTicket(ticket)) continue;
+      string position_symbol=PositionGetString(POSITION_SYMBOL);
+      if(position_symbol!=_Symbol) continue;
+
+      attempted++;
+      ResetLastError();
       if(g_trade.PositionClose(ticket)) closed++;
       else Print("DrawingTools: failed to close position #",ticket,
-                 " for ",_Symbol,". Retcode=",g_trade.ResultRetcode(),
-                 " ",g_trade.ResultRetcodeDescription());
+                 " for ",position_symbol,". Retcode=",g_trade.ResultRetcode(),
+                 " ",g_trade.ResultRetcodeDescription(),
+                 ". LastError=",GetLastError());
    }
    Print("DrawingTools: close request completed for ",_Symbol,
-         ". Successfully closed: ",closed,"/",count);
+         ". Successfully closed: ",closed,"/",attempted,
+         " (initially detected: ",count,").");
    UpdateRRFloatingPL();
 }
 void AddPriceBookmark(datetime when)
